@@ -1,7 +1,7 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://xaclbnmeqrdwktyigwsv.supabase.co; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self'; manifest-src 'self'"><meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Shamba Bora</title><script>try{var t=localStorage.getItem("gpd_theme")||"light";if(t!=="auto")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<title>Shamba Bora</title><script>try{if(top!==self)top.location=self.location}catch(e){document.documentElement.style.display="none"}try{var t=localStorage.getItem("gpd_theme")||"light";if(t!=="auto")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#228B22"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"><link rel="icon" href="icon-192.png">
 <style>
 :root{--g:#228B22;--dg:#14532D;--lg:#E8F5E9;--bg:#F7FAF7;--card:#fff;--tx:#1F2937;--bd:#DCE7DC;--warn:#b45309;--err:#b91c1c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
@@ -54,25 +54,26 @@ nav.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}
 </div>
 <script src="config.js"></script>
 <script>
-spl(35);const APP_VERSION="1.3.4";const SESS=["Morning","Afternoon","Evening"];
+spl(35);const APP_VERSION="1.4.0";const SESS=["Morning","Afternoon","Evening"];
 const today=()=>new Date().toISOString().slice(0,10);
 let S={cows:[],milk:{},audit:[]},view="dash",msg=null,mDate=today(),mSess="Morning",online=navigator.onLine;
 let U=null,authMode="login";
 const users=()=>{try{return JSON.parse(localStorage.getItem("gpd_users")||"[]")}catch(e){return[]}};
 const b64=b=>{const a=new Uint8Array(b);let t="";for(let i=0;i<a.length;i+=8192)t+=String.fromCharCode(...a.subarray(i,i+8192));return btoa(t)};
 const unb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
-async function hashPw(pw,salt){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:150000},k,256))}
+const IT=600000;
+async function hashPw(pw,salt,it){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);return b64(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:Uint8Array.from(atob(salt),c=>c.charCodeAt(0)),iterations:it||150000},k,256))}
 function loadUser(u){U=u;S={cows:[],milk:{},audit:[]};try{const d=localStorage.getItem("gpd_"+u.id);if(d)S=JSON.parse(d)}catch(e){}S.rec=S.rec||{};S.farm=S.farm||{name:u.farm,addr:"",phone:"",email:""};localStorage.setItem("gpd_cur",u.id)}
-function logout(){U=null;localStorage.removeItem("gpd_cur");localStorage.removeItem("gpd_tk");TK=null;msg=null;view="dash";render()}
+function logout(){try{if(TK)api("/auth/v1/logout?scope=local",{m:"POST"}).catch(()=>{})}catch(e){}U=null;localStorage.removeItem("gpd_cur");localStorage.removeItem("gpd_tk");TK=null;msg=null;view="dash";render()}
 const aerr=t=>{document.getElementById("am").innerHTML=`<div class="msg err">${esc(t)}</div>`};
 function authView(){document.getElementById("nav").innerHTML="";if(authMode==="restore")return restoreView();if(CLOUD&&authMode==="admin")return admLogin();if(CLOUD&&authMode==="forgot")return forgotView();if(CLOUD)return cloudAuth();const reg=authMode==="reg",f=(id,l,t)=>`<div style="margin-bottom:12px"><label>${l}</label><input id="${id}" type="${t||"text"}" autocomplete="${t==="password"?(reg?"new-password":"current-password"):"off"}"></div>`;
-document.getElementById("main").innerHTML=`<div style="max-width:380px;margin:6vh auto"><div style="text-align:center;margin-bottom:16px">${logoBig}<h1>Shamba Bora</h1><p class="sub">${reg?"Create your farm account":"Log in to your farm"}</p></div><div id="am"></div>${bioBtns()}<div class="card">${reg?f("rf","Farm name")+f("rn","Your name")+f("re","Email for backups (optional)","email"):""}${f("ru","Username")}${f("rp",reg?"Password (6+ characters)":"Password","password")}<button class="btn" style="width:100%" onclick="${reg?"doReg()":"doLogin()"}">${reg?"Create account":"Log in"}</button></div><p style="text-align:center"><a href="#" onclick="authMode='${reg?"login":"reg"}';render();return false" style="color:var(--g);font-weight:600">${reg?"I already have an account":"Create a new account"}</a></p><p style="text-align:center"><a href="#" onclick="authMode='restore';render();return false" style="color:var(--g);font-weight:600">Restore from backup file</a></p><p class="note">Works offline. Accounts are kept on this phone until cloud sync is connected.</p></div>`}
-async function aesKey(pw,salt,use){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:150000},k,{name:"AES-GCM",length:256},false,use)}
-async function makeBackup(pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await aesKey(pw,salt,["encrypt"]);
+document.getElementById("main").innerHTML=`<div style="max-width:380px;margin:6vh auto"><div style="text-align:center;margin-bottom:16px">${logoBig}<h1>Shamba Bora</h1><p class="sub">${reg?"Create your farm account":"Log in to your farm"}</p></div><div id="am"></div>${bioBtns()}<div class="card">${reg?f("rf","Farm name")+f("rn","Your name")+f("re","Email for backups (optional)","email"):""}${f("ru","Username")}${f("rp",reg?"Password (8+ characters)":"Password","password")}<button class="btn" style="width:100%" onclick="${reg?"doReg()":"doLogin()"}">${reg?"Create account":"Log in"}</button></div><p style="text-align:center"><a href="#" onclick="authMode='${reg?"login":"reg"}';render();return false" style="color:var(--g);font-weight:600">${reg?"I already have an account":"Create a new account"}</a></p><p style="text-align:center"><a href="#" onclick="authMode='restore';render();return false" style="color:var(--g);font-weight:600">Restore from backup file</a></p><p class="note">Works offline. Accounts are kept on this phone until cloud sync is connected.</p></div>`}
+async function aesKey(pw,salt,use,it){const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:it||150000},k,{name:"AES-GCM",length:256},false,use)}
+async function makeBackup(pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12)),key=await aesKey(pw,salt,["encrypt"],IT);
 const ct=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify({user:{...U,bio:undefined},data:S})));
-return JSON.stringify({app:"gpd",v:1,salt:b64(salt),iv:b64(iv),ct:b64(ct)})}
+return JSON.stringify({app:"gpd",v:2,it:IT,salt:b64(salt),iv:b64(iv),ct:b64(ct)})}
 async function doBackup(){const pw=document.getElementById("bp").value;if(U.email&&navigator.clipboard)navigator.clipboard.writeText(U.email).catch(()=>{});
-if(!pw||(await hashPw(pw,U.salt))!==U.hash){msg={t:"Wrong password.",e:1};return render()}
+if(!pw||(await hashPw(pw,U.salt,U.it))!==U.hash){msg={t:"Wrong password.",e:1};return render()}
 const txt=await makeBackup(pw),name="dairy-backup-"+today()+".gpdbackup",file=new File([txt],name,{type:"application/octet-stream"});
 try{if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file],title:"Farm backup "+today()+(S.farm&&S.farm.name?" - "+S.farm.name:"")});else throw 0}
 catch(e){if(e&&e.name==="AbortError")return;const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;a.click()}
@@ -81,11 +82,11 @@ function restoreView(){document.getElementById("main").innerHTML=`<div style="ma
 async function doRestore(){const f=document.getElementById("rfile").files[0],pw=document.getElementById("rp").value;
 if(!f||!pw)return aerr("Choose the file and enter the password.");
 try{const j=JSON.parse(await f.text());if(j.app!=="gpd")throw 0;
-const key=await aesKey(pw,unb64(j.salt),["decrypt"]),p=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(j.iv)},key,unb64(j.ct))));
-const us=users(),old=us.find(x=>x.id===p.user.id);
+const key=await aesKey(pw,unb64(j.salt),["decrypt"],Number(j.it)>=100000&&Number(j.it)<=2000000?Number(j.it):150000),p=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(j.iv)},key,unb64(j.ct))));
+const B64=/^[A-Za-z0-9+\/=]{20,200}$/;if(!p.user||!RID.test(String(p.user.id))||typeof p.user.user!=="string"||!B64.test(String(p.user.salt))||!B64.test(String(p.user.hash)))throw 0;p.data=cleanState(p.data||{});const us=users(),old=us.find(x=>x.id===p.user.id);
 if(us.some(x=>x.user===p.user.user&&x.id!==p.user.id))return aerr("Another account on this phone already uses that username.");
 if(old&&!(await uiConfirm("This account is already on this phone. Replace it with the backup?","Replace")))return;
-const u={...p.user,bio:old?old.bio:undefined};
+const pu=p.user,u={id:pu.id,user:cleanStr(pu.user,120),name:cleanStr(pu.name,80),farm:cleanStr(pu.farm,120),email:cleanStr(pu.email,120),salt:pu.salt,hash:pu.hash,it:Number(pu.it)>=100000?Number(pu.it):undefined,sb:pu.sb?1:undefined,farmId:RID.test(String(pu.farmId))?pu.farmId:undefined,code:cleanStr(pu.code,20),role:pu.role==="worker"?"worker":"owner",fin:!!pu.fin,bio:old?old.bio:undefined};
 localStorage.setItem("gpd_users",JSON.stringify([...us.filter(x=>x.id!==u.id),u]));localStorage.setItem("gpd_"+u.id,JSON.stringify(p.data));
 authMode="login";msg={t:"Account restored."};loadUser(u);render()}
 catch(e){aerr("Could not open the file. Check the password and that it is a farm backup file.")}}
@@ -93,7 +94,7 @@ const saveUser=()=>localStorage.setItem("gpd_users",JSON.stringify(users().map(x
 const bioBtns=()=>authMode==="login"?users().filter(u=>u.bio).map(u=>`<button class="btn" style="width:100%;margin-bottom:12px" onclick="bioLogin('${u.id}')">\ud83d\udc46 Unlock as ${esc(u.name)}</button>`).join(""):"";
 async function bioLogin(id){const u=users().find(x=>x.id===id);try{await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),allowCredentials:[{type:"public-key",id:unb64(u.bio)}],userVerification:"required",timeout:60000}});loadUser(u);render()}catch(e){aerr("Fingerprint or face was not confirmed. Use your password instead.")}}
 async function bioOn(){const pw=document.getElementById("bp").value;
-if(!pw||(await hashPw(pw,U.salt))!==U.hash){msg={t:"Wrong password.",e:1};return render()}
+if(!pw||(await hashPw(pw,U.salt,U.it))!==U.hash){msg={t:"Wrong password.",e:1};return render()}
 try{const c=await navigator.credentials.create({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),rp:{name:"Shamba Bora",id:location.hostname},user:{id:new TextEncoder().encode(U.id),name:U.user,displayName:U.name},pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required"},timeout:60000}});
 U.bio=b64(c.rawId);saveUser();msg={t:"Fingerprint unlock is on. The app will ask for it each time it is opened."}}
 catch(e){msg={t:"Could not turn on fingerprint unlock. Check that a fingerprint or face is set up on this phone.",e:1}}render()}
@@ -117,7 +118,7 @@ async function ensureTk(){if(!TK)try{TK=JSON.parse(localStorage.getItem("gpd_tk"
 try{saveTk(await api("/auth/v1/token?grant_type=refresh_token",{m:"POST",b:{refresh_token:TK.refresh_token},anon:1}));return true}catch(e){return false}}
 const netErr=e=>e instanceof TypeError;
 function cloudAuth(){const reg=authMode==="reg",f=(id,l,t)=>`<div style="margin-bottom:12px"><label>${l}</label><input id="${id}" type="${t||"text"}" autocomplete="off"></div>`;
-const body=pendMsg?`<div class="card"><p><b>${esc(pendMsg)}</b></p></div>`:`<div class="card">${reg?f("rn","Your name")+`<div style="margin-bottom:12px"><label>I am</label><select id="rk" onchange="rkChange()"><option value="owner">A farm owner (new farm)</option><option value="worker">A worker joining a farm</option></select></div><div id="rkb" style="margin-bottom:12px"><label>Farm name</label><input id="rf"></div>`:""}${f("re","Email","email")}${f("rp","Password"+(reg?" (6+ characters)":""),"password")}<button class="btn" style="width:100%" onclick="${reg?"cloudReg()":"cloudLogin()"}">${reg?"Create account":"Log in"}</button>${reg?"":`<p style="text-align:center;margin:12px 0 0"><a href="#" onclick="authMode='forgot';render();return false" style="color:var(--g);font-weight:600">Forgot password?</a></p>`}</div>`;
+const body=pendMsg?`<div class="card"><p><b>${esc(pendMsg)}</b></p></div>`:`<div class="card">${reg?f("rn","Your name")+`<div style="margin-bottom:12px"><label>I am</label><select id="rk" onchange="rkChange()"><option value="owner">A farm owner (new farm)</option><option value="worker">A worker joining a farm</option></select></div><div id="rkb" style="margin-bottom:12px"><label>Farm name</label><input id="rf"></div>`:""}${f("re","Email","email")}${f("rp","Password"+(reg?" (8+ characters)":""),"password")}<button class="btn" style="width:100%" onclick="${reg?"cloudReg()":"cloudLogin()"}">${reg?"Create account":"Log in"}</button>${reg?"":`<p style="text-align:center;margin:12px 0 0"><a href="#" onclick="authMode='forgot';render();return false" style="color:var(--g);font-weight:600">Forgot password?</a></p>`}</div>`;
 const lk=(a,t)=>`<p style="text-align:center"><a href="#" onclick="${a};render();return false" style="color:var(--g);font-weight:600">${t}</a></p>`;
 document.getElementById("nav").innerHTML="";
 document.getElementById("main").innerHTML=`<div style="max-width:380px;margin:6vh auto"><div style="text-align:center;margin-bottom:16px">${logoBig}<h1>Shamba Bora</h1><p class="sub">${reg?"Create your account. An administrator must approve it before you can use it.":"Log in to your farm"}</p></div><div id="am"></div>${pendMsg?"":bioBtns()}${body}${pendMsg?lk("pendMsg=null;authMode='login'","Back to login"):lk("authMode='"+(reg?"login":"reg")+"'",reg?"I already have an account":"Create a new account")+lk("authMode='restore'","Restore from backup file")+lk("authMode='admin'","Administrator login")}<p class="note">After your first login on a phone, the app also works offline. Version ${APP_VERSION}.</p></div>`}
@@ -125,14 +126,14 @@ function rkChange(){document.getElementById("rkb").innerHTML=document.getElement
 async function runIntent(email){const t=localStorage.getItem("gpd_intent");if(!t)return;const i=JSON.parse(t);if(i.email!==email)return;localStorage.removeItem("gpd_intent");await rpc("dairy_register",{p_name:i.name,p_farm:i.farm||null,p_code:i.code||null})}
 const redirQ=()=>{if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())return"";return"?redirect_to="+encodeURIComponent(CFG.site||location.origin+location.pathname.replace(/[^\/]*$/,""))};
 async function cloudReg(){const g=i=>(document.getElementById(i)||{value:""}).value.trim(),kind=g("rk"),email=g("re").toLowerCase(),p=document.getElementById("rp").value,nm=g("rn"),fv=g("rf");
-if(!nm||!email||!fv||p.length<6)return aerr("Fill in every field. The password needs 6 or more characters.");
+if(!nm||!email||!fv||p.length<8)return aerr("Fill in every field. The password needs 8 or more characters.");
 if(!/^\S+@\S+\.\S+$/.test(email))return aerr("That email address does not look right.");
 if(!navigator.onLine)return aerr("You need internet to create an account.");
 localStorage.setItem("gpd_intent",JSON.stringify({email,name:nm,farm:kind==="owner"?fv:"",code:kind==="worker"?fv.toUpperCase():""}));
 try{const j=await api("/auth/v1/signup"+redirQ(),{m:"POST",b:{email,password:p},anon:1});
 if(j&&j.access_token){saveTk(j);await runIntent(email);const me=await rpc("dairy_me");return enter(me,email,p)}
 pendMsg="Account created. Check your email and confirm it, then log in here. After that an administrator must approve you.";render()}
-catch(e){aerr(netErr(e)?"No connection. Try again when you have internet.":/already/i.test(e.message)?"This email already has an account. Use Log in and your farm details will be added.":e.message)}}
+catch(e){aerr(netErr(e)?"No connection. Try again when you have internet.":/already/i.test(e.message)?"We could not create this account. If you registered before, use Log in or Forgot password.":e.message)}}
 async function cloudLogin(){const email=document.getElementById("re").value.trim().toLowerCase(),p=document.getElementById("rp").value;
 if(!email||!p)return aerr("Enter your email and password.");
 if(!window.crypto||!crypto.subtle)return aerr("Secure login needs the HTTPS link of the app.");
@@ -142,7 +143,7 @@ catch(e){return netErr(e)?offlineLogin(email,p):aerr(/invalid|credentials/i.test
 try{await runIntent(email);enter(await rpc("dairy_me"),email,p)}catch(e){aerr(e.message)}}
 async function offlineLogin(email,p){const u=users().find(x=>x.user===email&&x.sb);
 if(!u)return aerr("No internet. Log in online once on this phone first.");
-if((await hashPw(p,u.salt))!==u.hash)return aerr("Wrong email or password.");loadUser(u);render()}
+const fw=failWait();if(fw)return aerr("Too many wrong attempts. Try again in "+fw+" seconds.");if((await hashPw(p,u.salt,u.it))!==u.hash){failAdd();return aerr("Wrong email or password.")}failClear();if((u.it||150000)<IT){u.hash=await hashPw(p,u.salt,IT);u.it=IT;localStorage.setItem("gpd_users",JSON.stringify(users().map(x=>x.id===u.id?u:x)))}loadUser(u);render()}
 async function enter(me,email,p){const ms=me.memberships||[],m=ms.find(x=>x.status==="active")||ms[0],stop=t=>{pendMsg=t;render()};
 if(me.status==="none")return stop("Registration is incomplete. Choose Create a new account, enter the same email, and finish the form.");
 if(me.status==="rejected")return stop("Your account was not approved. Please contact the administrator.");
@@ -150,10 +151,10 @@ if(me.status!=="approved")return stop("Your account is waiting for the administr
 if(me.is_admin&&!ms.some(x=>x.status==="active")){admOn=true;pendMsg=null;await admLoad();return}
 if(!m)return stop("Your account is approved but is not linked to a farm yet. Contact the farm owner.");
 if(m.status!=="active")return stop("Waiting for the farm owner to approve you on farm "+m.code+".");
-const us=users(),old=us.find(x=>x.id===me.uid),salt=old?old.salt:b64(crypto.getRandomValues(new Uint8Array(16))),hash=await hashPw(p,salt);
-const u={...(old||{}),id:me.uid,user:email,email,name:me.name,farm:m.name,salt,hash,sb:1,farmId:m.farm_id,code:m.code,role:m.role,fin:m.role==="owner"||!!m.can_finance,admin:!!me.is_admin};
+const us=users(),old=us.find(x=>x.id===me.uid),salt=old?old.salt:b64(crypto.getRandomValues(new Uint8Array(16))),hash=await hashPw(p,salt,IT);
+const u={...(old||{}),id:me.uid,user:email,email,name:me.name,farm:m.name,salt,hash,it:IT,sb:1,farmId:m.farm_id,code:m.code,role:m.role,fin:m.role==="owner"||!!m.can_finance,admin:!!me.is_admin};
 localStorage.setItem("gpd_users",JSON.stringify([...us.filter(x=>x.id!==u.id),u]));pendMsg=null;loadUser(u);render();sync()}
-function forceOut(t){U=null;localStorage.removeItem("gpd_cur");localStorage.removeItem("gpd_tk");TK=null;view="dash";msg={t,e:1};render()}
+function forceOut(t){try{if(TK)api("/auth/v1/logout?scope=local",{m:"POST"}).catch(()=>{})}catch(e){}U=null;localStorage.removeItem("gpd_cur");localStorage.removeItem("gpd_tk");TK=null;view="dash";msg={t,e:1};render()}
 const sj=v=>Array.isArray(v)?"["+v.map(sj).join(",")+"]":v&&typeof v==="object"?"{"+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+":"+sj(v[k])).join(",")+"}":JSON.stringify(v);
 const ds=(k,v)=>sj(k.startsWith("milk:")?{...v,status:undefined}:v);
 function kinds(){const o={};S.cows.forEach(c=>o["cow:"+c.id]=c);Object.values(S.milk).forEach(r=>o["milk:"+r.cow+"|"+r.date+"|"+r.session]=r);Object.keys(MODS).forEach(m=>(S.rec[m]||[]).forEach(r=>o[m+":"+r.id]=r));o["farm:main"]=S.farm;return o}
@@ -162,7 +163,7 @@ function bannerHtml(){const pnd=U&&U.sb?waiting():Object.values(S.milk).filter(r
 return `<div id="bn" class="msg ${online&&!syncErr?"":"err"}">${online?"Online":"Offline"} · ${pnd} record${pnd==1?"":"s"} ${U&&U.sb?"waiting to send · "+(S.ls?"last synced "+new Date(S.ls).toLocaleTimeString():"not synced yet")+(syncing?" · syncing…":"")+(syncErr?" · sync problem: "+esc(syncErr):"")+` <button class="btn alt" style="padding:4px 10px;margin-left:6px" onclick="sync(true)">Sync now</button>`:"saved on this device only"}</div>`}
 const updBanner=()=>{const e=document.getElementById("bn");if(e)e.outerHTML=bannerHtml()};
 const busy=()=>[...document.querySelectorAll("#main input,#main select")].some(i=>i.id&&((i.tagName==="INPUT"&&i.type!=="file"&&i.value)||i===document.activeElement));
-function applyDoc(d){const k=d.kind,id=d.id;
+function applyDoc(d){const k=d.kind,id=d.id;d={...d,data:d.deleted?{}:cleanDoc(k,id,d.data)};if(!d.deleted&&!d.data)return;
 if(k==="cow"){const i=S.cows.findIndex(c=>c.id===id);if(d.deleted){if(i>=0)S.cows.splice(i,1)}else if(i>=0)S.cows[i]=d.data;else S.cows.push(d.data)}
 else if(k==="milk"){if(d.deleted)delete S.milk[id];else S.milk[id]={...d.data,status:"Synced"}}
 else if(k==="farm"){if(!d.deleted)S.farm=d.data}
@@ -181,7 +182,7 @@ for(let i=0;i<rows.length;i+=200)await api("/rest/v1/dairy_docs?on_conflict=farm
 up.forEach(([k,s])=>{sy[k]=s;if(k.startsWith("milk:")&&S.milk[k.slice(5)])S.milk[k.slice(5)].status="Synced"});del.forEach(k=>delete sy[k]);
 let since=S.lp||"1970-01-01T00:00:00Z";
 for(;;){const q=await api("/rest/v1/dairy_docs?farm_id=eq."+U.farmId+"&updated_at=gte."+encodeURIComponent(since)+"&order=updated_at.asc&limit=500&select=kind,id,data,deleted,updated_at");
-for(const d of q){const k=d.kind+":"+d.id,s=ds(k,d.data);if(d.deleted){if(sy[k]!==undefined)changed++;delete sy[k]}else{if(sy[k]!==s)changed++;sy[k]=s}applyDoc(d);since=d.updated_at}
+for(const d of q){since=d.updated_at;const k=d.kind+":"+d.id,cd=d.deleted?null:cleanDoc(d.kind,d.id,d.data);if(!d.deleted&&!cd)continue;const s=cd?ds(k,cd):"";if(d.deleted){if(sy[k]!==undefined)changed++;delete sy[k]}else{if(sy[k]!==s)changed++;sy[k]=s}applyDoc(d)}
 if(q.length<500)break}
 S.lp=since;S.ls=new Date().toISOString();save()}
 catch(e){syncErr=netErr(e)?"no connection":e.message}
@@ -197,7 +198,7 @@ function adminPanel(){const a=admList.filter(x=>admF==="all"||x.status===admF);
 return `<h1>Administrator</h1><p class="sub">Approve or reject new accounts</p><div class="row"><select onchange="admF=this.value;render()">${["pending","approved","rejected","all"].map(s=>`<option ${s===admF?"selected":""}>${s}</option>`).join("")}</select><button class="btn alt" onclick="admLoad()">Refresh</button></div>${a.map(x=>`<div class="card" style="margin-bottom:10px"><b>${esc(x.name)}</b> <span class="tag ${x.status==="pending"?"miss":""}">${x.status}</span><br>${esc(x.email)}<br><small>${x.farms.map(f=>esc(f.name)+" ("+esc(f.code)+") · "+f.role+" · "+f.mstatus).join("<br>")}</small><div style="margin-top:8px">${x.status!=="approved"?`<button class="btn" style="padding:8px 14px" onclick="admSet('${x.id}','approved')">Approve</button> `:""}${x.status!=="rejected"?`<button class="btn alt" style="padding:8px 14px" onclick="admSet('${x.id}','rejected')">Reject</button>`:""}</div></div>`).join("")||'<p class="note">Nothing here.</p>'}`}
 const admin=()=>adminPanel();
 function adminView(){document.getElementById("nav").innerHTML="";document.getElementById("main").innerHTML=`<div style="max-width:720px;margin:3vh auto">${logoBig}${msg?`<div class="msg ${msg.e?"err":""}">${esc(msg.t)}</div>`:""}${adminPanel()}<p style="text-align:center"><button class="btn alt" onclick="admOut()">Log out</button></p></div>`}
-function admOut(){admOn=false;msg=null;localStorage.removeItem("gpd_tk");TK=null;authMode="login";render()}
+function admOut(){try{if(TK)api("/auth/v1/logout?scope=local",{m:"POST"}).catch(()=>{})}catch(e){}admOn=false;msg=null;localStorage.removeItem("gpd_tk");TK=null;authMode="login";render()}
 function logoutAsk(){uiConfirm("Log out of Shamba Bora? You can log back in with your password.","Log out").then(ok=>{if(ok)logout()})}
 function menu(o){const n=document.getElementById("nav"),v=document.getElementById("ov");if(n)n.classList.toggle("open",!!o);if(v)v.classList.toggle("open",!!o)}
 function tbHtml(){const T={dash:"Home",milk:"Record milk",cows:"Cows",rec:"Records",reports:"Reports",settings:"Farm",admin:"Administrator"};return `<div class="tb"><button class="btn alt" style="padding:8px 14px;font-size:1.3rem;line-height:1" onclick="menu(1)" aria-label="Menu">☰</button><b style="color:var(--dg);font-size:1.15rem">${T[view]||"Shamba Bora"}</b></div>`}
@@ -224,9 +225,9 @@ let recov=null,hashErr="";
 if(h.get("access_token")&&h.get("type")==="recovery"){recov=h.get("access_token");TK={access_token:recov,refresh_token:h.get("refresh_token")||"",expires_at:Math.floor(Date.now()/1000)+(+h.get("expires_in")||3600)};history.replaceState(null,"",location.pathname)}
 else if(h.get("error")){recov="err";hashErr=h.get("error_description")||"This link is not valid.";history.replaceState(null,"",location.pathname)}}
 function recoverView(){document.getElementById("nav").innerHTML="";const ok=recov&&recov!=="err";
-document.getElementById("main").innerHTML=`<div style="max-width:380px;margin:6vh auto"><div style="text-align:center;margin-bottom:16px">${logoBig}<h1>${ok?"Set a new password":"Link problem"}</h1></div><div id="am"></div>${ok?`<div class="card"><div style="margin-bottom:12px"><label>New password (6+ characters)</label><input id="np" type="password" autocomplete="new-password"></div><div style="margin-bottom:12px"><label>Repeat the password</label><input id="np2" type="password" autocomplete="new-password"></div><button class="btn" style="width:100%" onclick="doReset()">Save new password</button></div>`:`<div class="card"><p>${esc(hashErr||"This reset link is not valid.")} Please request a new one.</p><button class="btn" style="width:100%" onclick="recov=null;authMode='forgot';render()">Request a new link</button></div>`}</div>`}
+document.getElementById("main").innerHTML=`<div style="max-width:380px;margin:6vh auto"><div style="text-align:center;margin-bottom:16px">${logoBig}<h1>${ok?"Set a new password":"Link problem"}</h1></div><div id="am"></div>${ok?`<div class="card"><div style="margin-bottom:12px"><label>New password (8+ characters)</label><input id="np" type="password" autocomplete="new-password"></div><div style="margin-bottom:12px"><label>Repeat the password</label><input id="np2" type="password" autocomplete="new-password"></div><button class="btn" style="width:100%" onclick="doReset()">Save new password</button></div>`:`<div class="card"><p>${esc(hashErr||"This reset link is not valid.")} Please request a new one.</p><button class="btn" style="width:100%" onclick="recov=null;authMode='forgot';render()">Request a new link</button></div>`}</div>`}
 async function doReset(){const a=document.getElementById("np").value,b=document.getElementById("np2").value;
-if(a.length<6)return aerr("The password needs 6 or more characters.");if(a!==b)return aerr("The two passwords do not match.");
+if(a.length<8)return aerr("The password needs 8 or more characters.");if(a!==b)return aerr("The two passwords do not match.");
 try{await api("/auth/v1/user",{m:"PUT",b:{password:a}});TK=null;localStorage.removeItem("gpd_tk");recov=null;authMode="login";pendMsg="Password changed. Go back to login and use your new password.";render()}
 catch(e){aerr(netErr(e)?"No connection. Try again with internet.":e.message)}}
 var _fe=[];
@@ -241,8 +242,8 @@ async function doForgot(){const email=document.getElementById("re").value.trim()
 const themeNow=()=>localStorage.getItem("gpd_theme")||"light";
 function setTheme(t){localStorage.setItem("gpd_theme",t);if(t==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",t);render()}
 const toCsv=rows=>"\ufeff"+rows.map(r=>r.map(c=>'"'+String(c==null?"":c).replace(/"/g,'""')+'"').join(",")).join("\r\n");
-async function saveFile(name,text,mime){try{
-if(isApp()){const cp=window.Capacitor.Plugins,w=await cp.Filesystem.writeFile({path:name,data:text,directory:"CACHE",encoding:"utf8"});await cp.Share.share({title:name,files:[w.uri]});return}
+async function saveFile(name,text,mime){try{const bin=typeof text!=="string";
+if(isApp()){const cp=window.Capacitor.Plugins,w=await cp.Filesystem.writeFile((bin?{path:name,data:b64(text),directory:"CACHE"}:{path:name,data:text,directory:"CACHE",encoding:"utf8"}));await cp.Share.share({title:name,files:[w.uri]});return}
 const file=new File([text],name,{type:mime});
 if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}
 const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},3000)}
@@ -267,21 +268,125 @@ const k=e=>{if(e.key==="Escape")done(false)},done=v=>{document.removeEventListen
 document.addEventListener("keydown",k);document.body.appendChild(ov);ov.querySelector("#dk").onclick=()=>done(true);
 const c=ov.querySelector("#dc");if(c)c.onclick=()=>done(false);ov.addEventListener("click",e=>{if(e.target===ov&&o.cancel)done(false)});ov.querySelector("#dk").focus()})}
 const uiAlert=m=>uiDialog(m),uiConfirm=(m,ok,danger)=>uiDialog(m,{ok:ok||"Yes",cancel:"Cancel",danger:!!danger});
+const HW=[].concat([278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278],[556,556,556,556,556,556,556,556,556,556],[278,278,584,584,584,556,1015],[667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611],[278,278,278,469,556,333],[556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500],[334,260,334,584]);
+const pe=s=>{let o="";const M={"’":"'","‘":"'","“":'"',"”":'"',"–":"-","—":"-","…":"...","→":"->"};for(const ch of String(s==null?"":s)){const c=ch.charCodeAt(0);if(M[ch])o+=M[ch];else if(c<32)o+=" ";else if(c>255||(c>=127&&c<=159))o+="?";else o+=ch}return o};
+const tw=(s,sz)=>{let w=0;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);w+=(c>=32&&c<=126?HW[c-32]:556)}return w*sz/1000};
+function wrapTxt(s,w,sz){const out=[];for(const para of pe(s).split("\n")){let line="";for(let wd of para.split(/\s+/).filter(Boolean)){
+while(tw(wd,sz)>w){let k=wd.length;while(k>1&&tw(wd.slice(0,k),sz)>w)k--;if(line){out.push(line);line=""}out.push(wd.slice(0,k));wd=wd.slice(k)}
+if(!wd)continue;const t=line?line+" "+wd:wd;if(tw(t,sz)<=w)line=t;else{out.push(line);line=wd}}out.push(line)}return out}
+const enc8=s=>{const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a};
+function pdfAssemble(pages,img){const parts=[],offs=[];let len=0;const push=u=>{parts.push(u);len+=u.length};
+const add=(n,body)=>{offs[n]=len;push(enc8(n+" 0 obj\n"));push(typeof body==="string"?enc8(body):body);push(enc8("\nendobj\n"))};
+const stream=(dict,b)=>{const h=enc8("<< "+dict+" /Length "+b.length+" >>\nstream\n"),t=enc8("\nendstream"),o=new Uint8Array(h.length+b.length+t.length);o.set(h,0);o.set(b,h.length);o.set(t,h.length+b.length);return o};
+push(enc8("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"));
+const np=pages.length,first=img?6:5;
+add(1,"<< /Type /Catalog /Pages 2 0 R >>");
+add(2,"<< /Type /Pages /Kids ["+pages.map((_,i)=>(first+2*i)+" 0 R").join(" ")+"] /Count "+np+" >>");
+add(3,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+add(4,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+if(img)add(5,stream("/Type /XObject /Subtype /Image /Width "+img.w+" /Height "+img.h+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",img.bytes));
+pages.forEach((c,i)=>{add(first+2*i,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>"+(img?" /XObject << /Im1 5 0 R >>":"")+" >> /Contents "+(first+2*i+1)+" 0 R >>");add(first+2*i+1,stream("",enc8(c.join("\n"))))});
+const n=first+2*np,xr=len;let x="xref\n0 "+n+"\n0000000000 65535 f \n";for(let k=1;k<n;k++)x+=String(offs[k]).padStart(10,"0")+" 00000 n \n";
+x+="trailer\n<< /Size "+n+" /Root 1 0 R >>\nstartxref\n"+xr+"\n%%EOF";push(enc8(x));
+const out=new Uint8Array(len);let o=0;for(const p of parts){out.set(p,o);o+=p.length}return out}
+async function pdfLogo(){try{const im=new Image();im.src="logo.png";await new Promise((r,j)=>{im.onload=r;im.onerror=j});const cv=document.createElement("canvas");cv.width=im.naturalWidth;cv.height=im.naturalHeight;const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.drawImage(im,0,0);const bin=atob(cv.toDataURL("image/jpeg",.92).split(",")[1]),by=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)by[i]=bin.charCodeAt(i);return{w:cv.width,h:cv.height,bytes:by}}catch(e){return null}}
+async function pdfDoc(meta,blocks,img){if(img===undefined)img=await pdfLogo();
+const W=595,H=842,M=42,AV=W-2*M,DG=[.078,.325,.176],TX=[.12,.16,.22],GR=[.42,.5,.43],GN=[.133,.545,.133],pages=[];let c,y;
+const T=(s,x,yy,sz,b,rgb)=>c.push((rgb||TX).join(" ")+" rg BT /"+(b?"F2":"F1")+" "+sz+" Tf "+x.toFixed(2)+" "+yy.toFixed(2)+" Td ("+pe(s).replace(/([\\()])/g,"\\$1")+") Tj ET");
+const R=(x,yy,w,h,rgb)=>c.push(rgb.join(" ")+" rg "+x.toFixed(2)+" "+yy.toFixed(2)+" "+w.toFixed(2)+" "+h.toFixed(2)+" re f");
+const L=(x1,y1,x2,y2,w,rgb)=>c.push(rgb.join(" ")+" RG "+w+" w "+x1.toFixed(2)+" "+y1.toFixed(2)+" m "+x2.toFixed(2)+" "+y2.toFixed(2)+" l S");
+const np=()=>{c=[];pages.push(c);y=H-M};
+np();let hh=0;
+if(img){const ih=50,iw=img.w*ih/img.h;c.push("q "+iw.toFixed(1)+" 0 0 "+ih+" "+M+" "+(y-ih).toFixed(1)+" cm /Im1 Do Q");hh=iw+12}
+T(meta.farm||"Shamba Bora",M+hh,y-20,17,1,DG);if(meta.addr)T(meta.addr,M+hh,y-35,9,0,GR);
+y-=60;L(M,y,W-M,y,2,GN);y-=14;
+const head=s=>{y-=8;if(y-30<M+22)np();T(s,M,y-12,12,1,DG);y-=22};
+const para=(s,sz,rgb)=>{sz=sz||10;for(const ln of wrapTxt(s,AV,sz)){if(y-sz*1.4<M+22)np();T(ln,M,y-sz,sz,0,rgb||TX);y-=sz*1.4}y-=4};
+const table=tb=>{const hd=tb.head,rows=tb.rows||[],foot=tb.foot||[],all=rows.concat(foot),n=Math.max(hd?hd.length:0,...all.map(r=>r.length));if(!n)return;
+const sz=8.5,pd=4,lh=sz*1.3;let nat=[];
+for(let j=0;j<n;j++){let m=hd?tw(pe(hd[j]||""),sz)+2*pd:30;for(const r of all)m=Math.max(m,Math.min(tw(pe(r[j]==null?"":r[j]),sz)+2*pd,230));nat.push(m)}
+const tot=nat.reduce((a,b)=>a+b,0);let cw=nat.map(w=>Math.max(38,w*AV/tot));const s2=cw.reduce((a,b)=>a+b,0);cw=cw.map(w=>w*AV/s2);
+const isNum=v=>/^-?[\d.,]+$/.test(String(v==null?"":v).trim());
+const nc=cw.map((_,j)=>rows.length>0&&rows.every(r=>{const v=String(r[j]==null?"":r[j]).trim();return v===""||v==="-"||v==="–"||isNum(v)}));
+const row=(r,bold,fill)=>{const cells=cw.map((w,j)=>wrapTxt(r[j]==null?"":r[j],w-2*pd,sz)),h=Math.max(...cells.map(l=>l.length))*lh+2*pd-2;
+if(y-h<M+22){np();if(hd&&r!==hd)row(hd,true,true)}
+if(fill)R(M,y-h,AV,h,[.91,.96,.91]);let x=M;
+cells.forEach((ln,j)=>{ln.forEach((t,k)=>{const rt=nc[j];T(t,rt?x+cw[j]-pd-tw(t,sz):x+pd,y-pd-sz*.85-k*lh,sz,bold,fill?DG:TX)});x+=cw[j]});
+L(M,y-h,M+AV,y-h,.4,[.86,.91,.86]);y-=h};
+if(hd)row(hd,true,true);rows.forEach(r=>row(r,false,false));foot.forEach(r=>row(r,true,false));y-=8};
+const card=pairs=>{const LW=120,sz=9,lh=sz*1.3,items=pairs.filter(p=>p[1]!==""&&p[1]!=null).map(p=>[p[0],wrapTxt(p[1],AV-LW-16,sz)]);if(!items.length)return;
+const h=items.reduce((a,i)=>a+i[1].length*lh,0)+12;if(y-h<M+22)np();R(M,y-h,AV,h,[.96,.98,.96]);L(M,y-h,M,y,2,GN);let yy=y-6;
+for(const[l,ls]of items){T(l,M+8,yy-sz,sz,1,GR);ls.forEach((t,k)=>T(t,M+LW,yy-sz-k*lh,sz,0,TX));yy-=ls.length*lh}y-=h+8};
+for(const b of blocks){if(b.h)head(b.h);else if(b.p)para(b.p,b.sz,b.gray?GR:TX);else if(b.table)table(b.table);else if(b.cards)b.cards.forEach(card)}
+const nP=pages.length,d=new Date().toLocaleDateString();pages.forEach((p,i)=>{c=p;L(M,M+10,W-M,M+10,.5,[.8,.87,.8]);T("Shamba Bora - "+d+"  |  Page "+(i+1)+" of "+nP,M,M-2,8,0,GR)});
+return pdfAssemble(pages,img)}
+const slug=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+function domBlocks(sh){const B=[];[...sh.children].forEach(el=>{if(el.classList.contains("lh"))return;const tn=el.tagName;
+if(tn==="H2"||tn==="H3"||tn==="H4"){const t=el.textContent.trim();if(t)B.push({h:t});return}
+if(el.classList.contains("grid")){B.push({table:{head:null,rows:[...el.querySelectorAll(".stat")].map(s=>[s.querySelector("span").textContent.trim(),s.querySelector("b").textContent.trim()])}});return}
+const tb=tn==="TABLE"?el:el.querySelector("table");
+if(tb){const th=[...tb.querySelectorAll("thead th")].map(x=>x.textContent.trim()),cells=sel=>[...tb.querySelectorAll(sel)].map(r=>[...r.children].map(x=>x.textContent.trim()));B.push({table:{head:th.length?th:null,rows:cells("tbody tr"),foot:cells("tfoot tr")}});return}
+const t=el.textContent.trim();if(t){const g=el.classList.contains("note")||el.classList.contains("sub");B.push({p:t,sz:g?8.5:9.5,gray:g})}});return B}
+async function pdfReport(sc,mo,dt,fn){const o=[rScope,rMode,rDate];if(sc){rScope=sc;rMode=mo||"all";rDate=dt||today()}
+let html;try{html=reports()}finally{rScope=o[0];rMode=o[1];rDate=o[2]}
+const d=document.createElement("div");d.innerHTML=html;const sh=d.querySelector("#sheet");if(!sh)return uiAlert("Could not build the report.");
+const f=S.farm||{},cw=S.cows.find(c=>c.id===(sc||rScope));
+try{const bytes=await pdfDoc({farm:f.name,addr:[f.addr,f.phone,f.email].filter(Boolean).join("  |  ")},domBlocks(sh));saveFile(fn||("shamba-bora-"+(cw?slug(cw.name)+"-":"farm-")+"report-"+today()+".pdf"),bytes,"application/pdf")}catch(e){uiAlert("Could not create the PDF: "+e.message)}}
+async function pdfRec(){const M=MODS[mod],a=(S.rec[mod]||[]).slice().sort((x,y)=>String(y.date||y.noticed||"").localeCompare(String(x.date||x.noticed||"")));
+if(!a.length)return uiAlert("There are no records to put in a PDF yet.");
+const val=(r,fl)=>fl[2]==="cow"||fl[2]==="cow0"?nmOf(r[fl[0]]):(r[fl[0]]===""||r[fl[0]]==null?"":String(r[fl[0]])),f=S.farm||{};
+const B=[{h:M.t+" records"},{p:"Generated "+new Date().toLocaleString(),sz:8.5,gray:1}];
+if(M.f.length>6)B.push({cards:a.map(r=>M.f.map(fl=>[fl[1],val(r,fl)]))});
+else{const hd=M.f.map(fl=>fl[1]),rows=a.map(r=>M.f.map(fl=>val(r,fl)));if(mod==="sale"){hd.push("Total","Balance");a.forEach((r,i)=>{const t=r.litres*r.price;rows[i].push(fmt(t),fmt(t-(r.paid||0)))})}B.push({table:{head:hd,rows}})}
+try{saveFile("shamba-bora-"+mod+"-"+today()+".pdf",await pdfDoc({farm:f.name,addr:[f.addr,f.phone,f.email].filter(Boolean).join("  |  ")},B),"application/pdf")}catch(e){uiAlert("Could not create the PDF: "+e.message)}}
+const lw=id=>(S.rec.weight||[]).filter(r=>r.cow===id&&r.kg!=="").sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")))[0];
+const wtTxt=id=>{const w=lw(id);return w?fmt(w.kg)+" kg ("+w.date+")":"no weight yet"};
+async function delCow(id){const c=S.cows.find(x=>x.id===id);if(!c)return;
+const nm=Object.keys(S.milk).filter(k=>S.milk[k].cow===id).length,nr=Object.keys(MODS).reduce((a,m)=>a+(S.rec[m]||[]).filter(r=>r.cow===id).length,0);
+if(!(await uiConfirm("Delete "+c.name+"? This also deletes her "+nm+" milk entries and "+nr+" other records (health, breeding, weight and so on). It cannot be undone. If she was sold or died, change her status instead.","Delete cow",true)))return;
+S.cows=S.cows.filter(x=>x.id!==id);Object.keys(S.milk).forEach(k=>{if(S.milk[k].cow===id)delete S.milk[k]});Object.keys(MODS).forEach(m=>{S.rec[m]=(S.rec[m]||[]).filter(r=>r.cow!==id)});
+pid=null;save();msg={t:c.name+" was deleted."};render()}
+const RID=/^[\w.-]{1,64}$/,RD=/^\d{4}-\d{2}-\d{2}$/;
+const cleanStr=(v,n)=>typeof v==="string"?v.replace(/[\u0000-\u001f\u007f]/g," ").slice(0,n||500):"";
+function cleanDoc(k,id,d){if(!d||typeof d!=="object"||Array.isArray(d))return null;
+if(k==="cow"){if(!RID.test(String(id)))return null;const st=["Active","Dry","Sold","Deceased"],o={id:String(id),tag:cleanStr(d.tag,40),name:cleanStr(d.name,80),breed:cleanStr(d.breed,60),dob:RD.test(d.dob)?d.dob:"",acq:RD.test(d.acq)?d.acq:"",src:cleanStr(d.src,120),lact:cleanStr(String(d.lact==null?"":d.lact),6),notes:cleanStr(d.notes,500),status:st.includes(d.status)?d.status:"Active"};
+if(typeof d.photo==="string"&&/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]{1,400000}$/.test(d.photo))o.photo=d.photo;return o}
+if(k==="milk"){const m=/^([\w.-]{1,64})\|(\d{4}-\d{2}-\d{2})\|(Morning|Afternoon|Evening)$/.exec(String(id));if(!m)return null;const l=Number(d.litres);if(!isFinite(l)||l<0||l>10000)return null;return{cow:m[1],date:m[2],session:m[3],litres:l,by:cleanStr(d.by,40),at:cleanStr(d.at,40),status:"Synced"}}
+if(k==="farm")return{name:cleanStr(d.name,120),addr:cleanStr(d.addr,200),phone:cleanStr(d.phone,40),email:cleanStr(d.email,120)};
+if(typeof MODS!=="undefined"&&MODS[k]){if(!RID.test(String(id)))return null;const o={id:String(id),at:cleanStr(d.at,40)};
+for(const f of MODS[k].f){const v=d[f[0]],t=f[2];
+if(t==="number")o[f[0]]=(typeof v==="number"&&isFinite(v)&&v>=0&&v<1e9)?v:"";
+else if(t==="date")o[f[0]]=RD.test(v)?v:"";
+else if(t==="cow"||t==="cow0")o[f[0]]=(typeof v==="string"&&(v===""||RID.test(v)))?v:"";
+else if(Array.isArray(t))o[f[0]]=t.includes(v)?v:(cleanStr(v,60)||t[0]);
+else o[f[0]]=cleanStr(v,300)}
+return o}
+return null}
+function cleanState(d){const o={cows:[],milk:{},audit:[],rec:{},farm:cleanDoc("farm","main",d.farm||{})};
+(Array.isArray(d.cows)?d.cows:[]).forEach(c=>{const x=cleanDoc("cow",c&&c.id,c);if(x)o.cows.push(x)});
+Object.values(d.milk&&typeof d.milk==="object"?d.milk:{}).forEach(r=>{if(!r||typeof r!=="object")return;const id=r.cow+"|"+r.date+"|"+r.session,x=cleanDoc("milk",id,r);if(x){x.status="Saved Offline";o.milk[id]=x}});
+Object.keys(MODS).forEach(m=>{o.rec[m]=[];const a=d.rec&&Array.isArray(d.rec[m])?d.rec[m]:[];a.forEach(r=>{const x=cleanDoc(m,r&&r.id,r);if(x)o.rec[m].push(x)})});
+if(d.sy&&typeof d.sy==="object"){o.sy={};for(const k of Object.keys(d.sy))if(k!=="__proto__"&&typeof d.sy[k]==="string"&&k.length<200)o.sy[k]=d.sy[k]}
+if(typeof d.lp==="string"&&d.lp.length<84)o.lp=d.lp;return o}
+const failWait=()=>{try{const f=JSON.parse(localStorage.getItem("gpd_fail")||"{}");return f.until&&Date.now()<f.until?Math.ceil((f.until-Date.now())/1000):0}catch(e){return 0}};
+const failAdd=()=>{let f={};try{f=JSON.parse(localStorage.getItem("gpd_fail")||"{}")}catch(e){}f.n=(f.n||0)+1;if(f.n>=5)f.until=Date.now()+Math.min(900000,30000*Math.pow(2,f.n-5));localStorage.setItem("gpd_fail",JSON.stringify(f))};
+const failClear=()=>localStorage.removeItem("gpd_fail");
+new MutationObserver(()=>{document.querySelectorAll("input:not([maxlength])").forEach(i=>{const t=i.type;if(t==="file"||t==="checkbox"||t==="radio")return;i.maxLength=t==="password"?128:t==="email"?120:t==="number"||t==="date"||t==="month"?32:200})}).observe(document.body,{childList:true,subtree:true});
 async function doReg(){const g=i=>(document.getElementById(i)||{value:""}).value.trim(),p=document.getElementById("rp").value,un=g("ru").toLowerCase();
-if(!g("rf")||!g("rn")||!un||p.length<6)return aerr("Fill in every field. The password needs 6 or more characters.");
+if(!g("rf")||!g("rn")||!un||p.length<8)return aerr("Fill in every field. The password needs 8 or more characters.");
 if(g("re")&&!/^\S+@\S+\.\S+$/.test(g("re")))return aerr("That email address does not look right.");
 if(!(window.crypto&&crypto.subtle))return aerr("Secure login needs the HTTPS link of the hosted app.");
 if(users().some(x=>x.user===un))return aerr("That username is already used on this phone.");
-const salt=b64(crypto.getRandomValues(new Uint8Array(16))),u={id:uid(),user:un,name:g("rn"),farm:g("rf"),email:g("re"),salt,hash:await hashPw(p,salt)};
+const salt=b64(crypto.getRandomValues(new Uint8Array(16))),u={id:uid(),user:un,name:g("rn"),farm:g("rf"),email:g("re"),salt,hash:await hashPw(p,salt,IT),it:IT};
 localStorage.setItem("gpd_users",JSON.stringify([...users(),u]));msg=null;loadUser(u);render()}
 async function doLogin(){const un=document.getElementById("ru").value.trim().toLowerCase(),p=document.getElementById("rp").value,u=users().find(x=>x.user===un);
 if(!(window.crypto&&crypto.subtle))return aerr("Secure login needs the HTTPS link of the hosted app.");
-if(!u||(await hashPw(p,u.salt))!==u.hash)return aerr("Wrong username or password.");
+if(!u||(await hashPw(p,u.salt,u.it))!==u.hash)return aerr("Wrong username or password.");
 msg=null;loadUser(u);render()}
 S.farm=S.farm||{name:"",addr:"",phone:"",email:""};
 function save(){try{if(U)localStorage.setItem("gpd_"+U.id,JSON.stringify(S))}catch(e){msg={t:"Could not save on this device.",e:1}}if(U&&U.sb&&!syncing){clearTimeout(window._st);window._st=setTimeout(sync,4000)}}
 const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+""+Math.random();
-const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const producing=()=>S.cows.filter(c=>c.status==="Active");
 const recs=(f)=>Object.values(S.milk).filter(f);
 const sum=a=>a.reduce((x,r)=>x+r.litres,0);
@@ -311,7 +416,8 @@ const MODS={
 health:{t:"Health",r:["cow","symptoms"],f:[["cow","Cow","cow"],["noticed","Date noticed","date"],["symptoms","Symptoms and observations","text"],["condition","Condition (if known)","text"],["vet","Vet name and contact","text"],["treatment","Treatment given","text"],["med","Medication and dose","text"],["start","Treatment start","date"],["end","Treatment end","date"],["cost","Cost","number"],["follow","Follow-up date","date"],["milkwd","Milk withdrawal ends","date"],["meatwd","Meat withdrawal ends","date"],["status","Recovery",["Under treatment","Recovered","Ongoing"]]]},
 vacc:{t:"Vaccines",r:["cow","name","date"],f:[["cow","Cow","cow"],["name","Vaccine or care","text"],["date","Date given","date"],["due","Next due","date"],["cost","Cost","number"],["notes","Notes","text"]]},
 breed:{t:"Breeding",r:["cow","date"],f:[["cow","Cow","cow"],["type","Event",["Heat seen","Insemination / mating","Pregnancy check","Calving"]],["date","Date","date"],["bull","Bull or semen","text"],["result","Pregnancy result",["","Pregnant","Not pregnant"]],["expected","Expected calving","date"],["check","Next check","date"],["calf","Calf name / tag and sex","text"],["notes","Complications and notes","text"]]},
-feed:{t:"Feeding",r:["date","type"],f:[["date","Date","date"],["type","Feed type","text"],["qty","Quantity (kg)","number"],["cow","Cow or group","cow0"],["cost","Cost","number"],["notes","Notes","text"]]},
+weight:{t:"Weight",r:["cow","date","kg"],f:[["cow","Cow","cow"],["date","Date weighed","date"],["kg","Weight (kg)","number"],["notes","Notes","text"]]},
+feed:{t:"Feeding",r:["date","type"],f:[["date","Date","date"],["type","Feed type",["","Napier grass","Hay","Lucerne","Wheat hay","Dairy meal","Wheat bran","Lucerne pellets"]],["qty","Quantity (kg)","number"],["cow","Cow or group","cow0"],["cost","Cost","number"],["notes","Notes","text"]]},
 exp:{t:"Expenses",r:["amount"],f:[["date","Date","date"],["cat","Category",["Animal purchase","Feed","Medication and vet","Labour","Transport","Equipment","Other"]],["amount","Amount","number"],["notes","Description","text"]]},
 sale:{t:"Sales",r:["litres","price"],f:[["date","Date","date"],["litres","Litres sold","number"],["price","Price per litre","number"],["buyer","Buyer","text"],["paid","Amount paid","number"],["notes","Notes","text"]]}};
 let mod="health",cq="",cf="All",pid=null;
@@ -325,9 +431,9 @@ if(mod==="sale"){const t=a.reduce((x,r)=>x+r.litres*r.price,0),p=a.reduce((x,r)=
 const k=mod==="exp"?"amount":"cost",t=a.reduce((x,r)=>x+(r[k]||0),0);return t?`<p><b>Total cost ${fmt(t)}</b></p>`:""}
 function rec(){const M=MODS[mod],a=S.rec[mod]||[];
 const tabs=Object.keys(MODS).filter(k=>!(U.sb&&!U.fin&&(k==="exp"||k==="sale"))).map(k=>`<button class="btn ${k===mod?"":"alt"}" style="padding:9px 14px;margin:0 6px 8px 0" onclick="mod='${k}';render()">${MODS[k].t}</button>`).join("");
-const fld=f=>{const[k,l,t]=f,id="f_"+k;return `<div><label>${l}</label>`+(Array.isArray(t)?`<select id="${id}">${t.map(o=>`<option>${o}</option>`).join("")}</select>`:t==="cow"||t==="cow0"?`<select id="${id}"><option value="">${t==="cow0"?"All cows":"Choose cow"}</option>${S.cows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`:`<input id="${id}" type="${t}"${t==="number"?' step="any" min="0" inputmode="decimal"':""}${k==="date"?` value="${today()}"`:""}>`)+`</div>`};
-const items=a.slice().sort((x,y)=>y.at.localeCompare(x.at)).map(r=>`<div class="cow"><div class="n">${line(mod,r)}</div><button class="btn alt" style="padding:8px 12px" onclick="delRec('${r.id}')">Delete</button></div>`).join("")||`<p class="note">No records yet.</p>`;
-return `<h1>${M.t}</h1><p class="sub">Farm records</p>${tabs}<div class="card" style="margin-bottom:16px"><div class="row">${M.f.map(fld).join("")}</div><button class="btn" onclick="addRec()">Save record</button></div><div class="card">${tot()}<button class="btn alt" style="margin-bottom:10px" onclick="dlRec()">⬇ Download ${M.t} (Excel/CSV)</button>${items}</div>`}
+const fld=f=>{const[k,l,t]=f,id="f_"+k;return `<div><label>${l}</label>`+(Array.isArray(t)?`<select id="${id}">${t.map(o=>`<option value="${esc(o)}">${esc(o)||"Choose…"}</option>`).join("")}</select>`:t==="cow"||t==="cow0"?`<select id="${id}"><option value="">${t==="cow0"?"All cows":"Choose cow"}</option>${S.cows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`:`<input id="${id}" type="${t}"${t==="number"?' step="any" min="0" inputmode="decimal"':""}${k==="date"?` value="${today()}"`:""}>`)+`</div>`};
+const items=a.slice().sort((x,y)=>y.at.localeCompare(x.at)).map(r=>`<div class="cow"><div class="n">${line(mod,r)}</div>${U.sb&&U.role!=="owner"?"":`<button class="btn alt" style="padding:8px 12px" onclick="delRec('${r.id}')">Delete</button>`}</div>`).join("")||`<p class="note">No records yet.</p>`;
+return `<h1>${M.t}</h1><p class="sub">Farm records</p>${tabs}<div class="card" style="margin-bottom:16px"><div class="row">${M.f.map(fld).join("")}</div><button class="btn" onclick="addRec()">Save record</button></div><div class="card">${tot()}<button class="btn alt" style="margin-bottom:10px" onclick="dlRec()">⬇ Download ${M.t} (Excel/CSV)</button> <button class="btn alt" style="margin-bottom:10px" onclick="pdfRec()">⬇ Download ${M.t} (PDF)</button>${items}</div>`}
 function addRec(){const M=MODS[mod],r={id:uid(),at:new Date().toISOString()};
 for(const f of M.f){const v=document.getElementById("f_"+f[0]).value.trim();r[f[0]]=f[2]==="number"&&v!==""?parseFloat(v):v;
 if(M.r.includes(f[0])&&v===""){uiAlert("Please fill in: "+f[1]);return}
@@ -343,6 +449,7 @@ function rems(){const t=today(),o=[],dd=x=>Math.round((new Date(x)-new Date(t))/
 H.forEach(r=>{if(r.milkwd&&dd(r.milkwd)>=0)o.push({w:1,t:`Do NOT sell milk from ${nmOf(r.cow)} until ${r.milkwd}`});if(r.follow&&dd(r.follow)<=3&&r.status!=="Recovered")o.push({t:`Treatment follow-up for ${nmOf(r.cow)}: ${r.follow}`})});
 V.forEach(r=>{if(r.due&&dd(r.due)<=7&&!V.some(x=>x.cow===r.cow&&x.name===r.name&&x.date>r.date))o.push({t:`${r.name} for ${nmOf(r.cow)} due ${r.due}`})});
 B.forEach(r=>{if(r.expected&&dd(r.expected)>=-3&&dd(r.expected)<=14&&!B.some(x=>x.cow===r.cow&&x.type==="Calving"&&x.date>r.date))o.push({t:`${nmOf(r.cow)} expected to calve ${r.expected}`});if(r.check&&dd(r.check)>=-3&&dd(r.check)<=7)o.push({t:`Pregnancy check for ${nmOf(r.cow)}: ${r.check}`})});
+const dueW=producing().filter(c=>{const w=(S.rec.weight||[]).filter(r=>r.cow===c.id).map(r=>r.date).sort().pop();return !w||dd(w)<=-30});if(dueW.length)o.push({t:"Monthly weight due: "+dueW.slice(0,6).map(c=>c.name).join(", ")+(dueW.length>6?" and "+(dueW.length-6)+" more":"")});
 const u=(S.rec.sale||[]).reduce((x,r)=>x+r.litres*r.price-(r.paid||0),0);if(u>0)o.push({t:`Unpaid milk payments: ${fmt(u)}`});
 const h=new Date().getHours();[[0,"Morning"],[12,"Afternoon"],[17,"Evening"]].forEach(([a,n])=>{const m=producing().filter(c=>!S.milk[c.id+"|"+t+"|"+n]).length;if(h>=a&&m)o.push({t:`${n} milk: ${m} cow${m==1?"":"s"} not recorded yet`})});return o}
 function remBox(){const a=rems();return a.length?`<div class="card" style="margin-bottom:16px"><b>Reminders</b>${a.map(x=>`<div class="cow"><span class="n">${x.w?"⚠️ ":"🔔 "}${esc(x.t)}</span></div>`).join("")}</div>`:""}
@@ -352,18 +459,18 @@ if(U.sb&&!U.fin)return"";const f=finData(p),row=(a,b)=>`<tr><td>${a}</td><td>${b
 return `<h3>Money summary (estimate)</h3><table><tbody>${row("Milk sales",fmt(f.s))}${row("Paid by buyers",fmt(f.pd))}${row("Outstanding",fmt(f.s-f.pd))}${row("Expenses (feed, health, other)",fmt(f.e))}${row("Net income (estimate)",fmt(f.s-f.e))}${row("Milk produced (L)",fmt(f.prod))}${row("Milk sold (L)",fmt(f.sold))}${row("Produced but not recorded as sold (L)",fmt(f.prod-f.sold))}</tbody></table>`}
 function cows(){if(pid)return profile();
 const l=S.cows.filter(c=>(cf==="All"||c.status===cf)&&(c.name+" "+c.tag+" "+(c.breed||"")).toLowerCase().includes(cq.toLowerCase())).map(c=>{const r=recs(x=>x.cow===c.id),days=new Set(r.map(x=>x.date)).size;
-return `<div class="cow">${c.photo?`<img src="${c.photo}" width="40" height="40" style="border-radius:50%;object-fit:cover" alt="">`:'<span style="font-size:1.8rem">🐄</span>'}<div class="n"><a onclick="openCow('${c.id}')" style="cursor:pointer;font-weight:700;color:var(--dg)">${esc(c.name)}</a> <span class="tag">${esc(c.tag)}</span>${wd(c.id)}<br><small>${esc(c.breed||"Breed not set")} · avg ${days?fmt(sum(r)/days):"–"} L/day</small></div>
-<select style="width:110px" onchange="setStatus('${c.id}',this.value)">${["Active","Dry","Sold","Deceased"].map(s=>`<option ${s===c.status?"selected":""}>${s}</option>`).join("")}</select></div>`}).join("")||`<p class="note">No cows found.</p>`;
+return `<div class="cow">${c.photo?`<img src="${c.photo}" width="40" height="40" style="border-radius:50%;object-fit:cover" alt="">`:'<span style="font-size:1.8rem">🐄</span>'}<div class="n"><a onclick="openCow('${c.id}')" style="cursor:pointer;font-weight:700;color:var(--dg)">${esc(c.name)}</a> <span class="tag">${esc(c.tag)}</span>${wd(c.id)}<br><small>${esc(c.breed||"Breed not set")} · avg ${days?fmt(sum(r)/days):"–"} L/day · ${esc(wtTxt(c.id))}</small></div>
+<button class="btn alt" style="padding:8px 12px" onclick="openCow('${c.id}')">Edit</button> <select style="width:104px" onchange="setStatus('${c.id}',this.value)">${["Active","Dry","Sold","Deceased"].map(s=>`<option ${s===c.status?"selected":""}>${s}</option>`).join("")}</select></div>`}).join("")||`<p class="note">No cows found.</p>`;
 return `<h1>Cows</h1><p class="sub">${S.cows.length} registered · tap a name to open the cow’s profile</p>
-<div class="card" style="margin-bottom:16px"><div class="row"><div><label>Cow name *</label><input id="cn"></div><div><label>Ear tag / ID (optional)</label><input id="ct"></div><div><label>Breed</label><input id="cb" placeholder="e.g. Friesian"></div><div><label>Date of birth</label><input id="cd" type="date"></div></div><button class="btn" onclick="addCow()">Add cow</button></div>
+<div class="card" style="margin-bottom:16px"><div class="row"><div><label>Cow name *</label><input id="cn"></div><div><label>Ear tag / ID (optional)</label><input id="ct"></div><div><label>Breed</label><input id="cb" placeholder="e.g. Friesian"></div><div><label>Date of birth</label><input id="cd" type="date"></div><div><label>Weight (kg)</label><input id="cw" type="number" step="any" min="0" inputmode="decimal"></div></div><button class="btn" onclick="addCow()">Add cow</button></div>
 <div class="row"><input placeholder="Search name, tag or breed" value="${esc(cq)}" onchange="cq=this.value;render()"><select onchange="cf=this.value;render()">${["All","Active","Dry","Sold","Deceased"].map(x=>`<option ${x===cf?"selected":""}>${x}</option>`).join("")}</select></div>
 <div class="card">${l}</div>`}
 function profile(){const c=S.cows.find(x=>x.id===pid);if(!c){pid=null;return cows()}
 const r=recs(x=>x.cow===c.id),days=new Set(r.map(x=>x.date)).size,inp=(k,l,t)=>`<div><label>${l}</label><input id="p_${k}" type="${t||"text"}" value="${esc(c[k])}"></div>`;
 const hist=Object.keys(MODS).map(m=>{const a=(S.rec[m]||[]).filter(x=>x.cow===c.id);return a.length?`<h3>${MODS[m].t}</h3>`+a.map(x=>`<div class="cow"><span class="n">${line(m,x)}</span></div>`).join(""):""}).join("")||`<p class="note">No health, breeding or feeding records yet.</p>`;
-return `<p><a onclick="pid=null;render()" style="cursor:pointer;color:var(--g);font-weight:600">← All cows</a></p><h1>${esc(c.name)}</h1><p class="sub">Average ${days?fmt(sum(r)/days):"–"} L/day over ${days} recorded day${days==1?"":"s"}</p>
+return `<p><a onclick="pid=null;render()" style="cursor:pointer;color:var(--g);font-weight:600">← All cows</a></p><h1>${esc(c.name)}</h1><p class="sub">Average ${days?fmt(sum(r)/days):"–"} L/day over ${days} recorded day${days==1?"":"s"} · ${esc(wtTxt(c.id))}</p>
 <div class="card" style="margin-bottom:16px"><div style="display:flex;gap:14px;align-items:center;margin-bottom:12px">${c.photo?`<img src="${c.photo}" width="72" height="72" style="border-radius:16px;object-fit:cover" alt="">`:'<span style="font-size:3rem">🐄</span>'}<div><label>Photo</label><input type="file" accept="image/*" onchange="cowPhoto(this)"></div></div>
-<div class="row">${inp("name","Name")}${inp("tag","Ear tag / ID")}${inp("breed","Breed")}${inp("dob","Date of birth","date")}${inp("acq","Date acquired","date")}${inp("src","Source of acquisition")}${inp("lact","Lactation number","number")}${inp("notes","Notes")}</div><button class="btn" onclick="saveCow()">Save changes</button> <button class="btn alt" onclick="repFor('${c.id}')">View report</button></div>
+<div class="row">${inp("name","Name")}${inp("tag","Ear tag / ID")}${inp("breed","Breed")}${inp("dob","Date of birth","date")}${inp("acq","Date acquired","date")}${inp("src","Source of acquisition")}${inp("lact","Lactation number","number")}${inp("notes","Notes")}</div><button class="btn" onclick="saveCow()">Save changes</button> <button class="btn alt" onclick="repFor('${c.id}')">View report</button> <button class="btn alt" onclick="pdfReport('${c.id}','all')">⬇ PDF report</button> ${U.sb&&U.role!=="owner"?"":`<button class="btn" style="background:#b91c1c" onclick="delCow('${c.id}')">Delete cow</button>`}</div>
 <div class="card">${hist}</div>`}
 function saveCow(){const c=S.cows.find(x=>x.id===pid),g=k=>document.getElementById("p_"+k).value.trim(),nm=g("name"),tag=g("tag");
 if(!nm){uiAlert("Name is required.");return}
@@ -374,7 +481,7 @@ const openCow=id=>{pid=id;render()},repFor=id=>{rScope=id;rMode="all";view="repo
 function addCow(){const g=i=>document.getElementById(i).value.trim(),tag=g("ct"),nm=g("cn");
 if(!nm){msg={t:"Please enter the cow’s name.",e:1};return render()}
 if(S.cows.some(c=>c.name.toLowerCase()===nm.toLowerCase()||(tag&&c.tag.toLowerCase()===tag.toLowerCase()))){msg={t:"A cow with that name or tag already exists on this farm.",e:1};return render()}
-S.cows.push({id:uid(),tag,name:nm,breed:g("cb"),dob:g("cd"),status:"Active"});save();msg={t:"Cow added."};render()}
+const cid=uid(),kg=parseFloat(g("cw"));if(g("cw")!==""&&!(kg>0&&kg<=2000)){msg={t:"Weight must be between 1 and 2000 kg.",e:1};return render()}S.cows.push({id:cid,tag,name:nm,breed:g("cb"),dob:g("cd"),status:"Active"});if(kg>0)(S.rec.weight=S.rec.weight||[]).push({id:uid(),at:new Date().toISOString(),cow:cid,date:today(),kg,notes:"Weight when registered"});save();msg={t:"Cow added."};render()}
 function setStatus(id,s){S.cows.find(c=>c.id===id).status=s;save();render()}
 function milk(){const rows=producing().map(c=>{const r=S.milk[c.id+"|"+mDate+"|"+mSess];
 return `<div class="cow"><div class="n"><b>${esc(c.name)}</b> <span class="tag">${esc(c.tag)}</span>${wd(c.id)}<br>${r?`<span class="tag">${r.status} · ${fmt(r.litres)} L</span>`:`<span class="tag miss">Missing</span>`}</div>
@@ -386,12 +493,12 @@ return `<h1>Record milk</h1><p class="sub">${missing} cow${missing==1?"":"s"} st
 <div class="card">${rows}</div>
 <button class="btn" style="width:100%;margin-top:14px;font-size:1.1rem" onclick="saveMilk()">Save entries</button>
 <p class="note">Leave a box empty if a cow was not recorded. Typing 0 saves a real zero-litre entry. Re-saving a changed value replaces the old one and logs the correction.</p>${auditBox()}`}
-function saveMilk(){let n=0;document.querySelectorAll("[data-cow]").forEach(i=>{if(i.value==="")return;
-const v=parseFloat(i.value);if(isNaN(v)||v<0)return;const k=i.dataset.cow+"|"+mDate+"|"+mSess,old=S.milk[k];
+function saveMilk(){let n=0,bad=0;document.querySelectorAll("[data-cow]").forEach(i=>{if(i.value==="")return;
+const v=parseFloat(i.value);if(isNaN(v)||v<0||v>200){bad++;return}const k=i.dataset.cow+"|"+mDate+"|"+mSess,old=S.milk[k];
 if(old&&old.litres===v)return;
 if(old)S.audit.push({key:k,from:old.litres,to:v,at:new Date().toISOString()});
 S.milk[k]={cow:i.dataset.cow,date:mDate,session:mSess,litres:v,by:"Me",at:new Date().toISOString(),status:"Saved Offline"};n++});
-save();msg=n?{t:n+" entr"+(n==1?"y":"ies")+" saved on this device."}:{t:"Nothing new to save.",e:1};render();if(n&&needBk()&&S.bkAsked!==today()){S.bkAsked=today();save();setTimeout(()=>{uiConfirm("Milk saved. Back up today’s records to your email now?","Back up now").then(ok=>{if(ok)go("settings")})},400)}}
+if(bad)uiAlert(bad+" entr"+(bad==1?"y was":"ies were")+" not saved. Milk per session must be between 0 and 200 litres.");save();msg=n?{t:n+" entr"+(n==1?"y":"ies")+" saved on this device."}:{t:"Nothing new to save.",e:1};render();if(n&&needBk()&&S.bkAsked!==today()){S.bkAsked=today();save();setTimeout(()=>{uiConfirm("Milk saved. Back up today’s records to your email now?","Back up now").then(ok=>{if(ok)go("settings")})},400)}}
 function settings(){const f=S.farm,i=(id,l,v)=>`<div><label>${l}</label><input id="${id}" value="${esc(v)}"></div>`;
 return `<h1>Farm details</h1><p class="sub">Shown on the letterhead of every report</p><div class="card"><div class="row">${i("fn","Farm name",f.name)}${i("fa","Address / location",f.addr)}${i("fp","Phone",f.phone)}${i("fe","Email",f.email)}</div><button class="btn" onclick="saveFarm()">Save farm details</button> <button class="btn alt" onclick="logout()">Log out</button></div>${teamCard()}${secCard()}${themeCard()}<p class="note" style="text-align:center">Shamba Bora version ${APP_VERSION}</p>`}
 function saveFarm(){const g=i=>document.getElementById(i).value.trim();S.farm={name:g("fn"),addr:g("fa"),phone:g("fp"),email:g("fe")};save();msg={t:"Farm details saved."};render()}
@@ -407,8 +514,8 @@ const ds=Object.keys(by).sort(),dt=d=>SESS.reduce((a,s)=>a+(by[d][s]||0),0),T=su
 const dayT=ds.length?`<div class="wrap"><table><thead><tr><th>Date</th>${SESS.map(s=>`<th>${s}</th>`).join("")}<th>Total (L)</th></tr></thead><tbody>${ds.map(d=>`<tr><td>${d}</td>${SESS.map(s=>`<td>${C(by[d][s])}</td>`).join("")}<td><b>${fmt(dt(d))}</b></td></tr>`).join("")}</tbody><tfoot><tr><td>Total</td>${SESS.map(s=>`<td>${fmt(ds.reduce((a,d)=>a+(by[d][s]||0),0))}</td>`).join("")}<td>${fmt(T)}</td></tr></tfoot></table></div>`:`<p class="note">No milk records for this period.</p>`;
 let cowT="";if(!cow){cowT=`<h3>Production per cow</h3><div class="wrap"><table><thead><tr><th>Cow</th>${SESS.map(s=>`<th>${s}</th>`).join("")}<th>Total (L)</th><th>Avg / day</th></tr></thead><tbody>${S.cows.map(c=>{const rr=rs.filter(r=>r.cow===c.id),q=s=>{const x=rr.filter(r=>r.session===s);return x.length?sum(x):undefined},n=new Set(rr.map(r=>r.date)).size;return `<tr><td>${esc(c.name)} <span class="tag">${esc(c.tag)}</span></td>${SESS.map(s=>`<td>${C(q(s))}</td>`).join("")}<td><b>${fmt(sum(rr))}</b></td><td>${n?fmt(sum(rr)/n):"–"}</td></tr>`}).join("")}</tbody></table></div>`}
 const n=ds.length,sel=(v,l)=>`<option value="${v}" ${rScope===v?"selected":""}>${esc(l)}</option>`;
-return `<div class="noprint"><h1>Reports</h1><p class="sub">Choose a cow or the whole farm, then print or save as PDF</p><div class="card" style="margin-bottom:16px"><div class="row"><div><label>Report for</label><select onchange="rScope=this.value;render()">${sel("farm","Whole farm")}${S.cows.map(c=>sel(c.id,c.name)).join("")}</select></div><div><label>Period</label><select onchange="rMode=this.value;if(rDate.length<10)rDate+='-01';render()">${[["daily","Daily"],["monthly","Monthly"],["all","Up to date (all records)"]].map(x=>`<option value="${x[0]}" ${rMode===x[0]?"selected":""}>${x[1]}</option>`).join("")}</select></div>${rMode==="all"?"":`<div><label>${mo?"Month":"Date"}</label><input type="${mo?"month":"date"}" value="${mo?rDate.slice(0,7):rDate}" onchange="rDate=this.value||today();render()"></div>`}</div><button class="btn" onclick="window.print()">🖨️ Print / Save as PDF</button> <button class="btn alt" style="margin-top:8px" onclick="repCsv()">⬇ Download Excel (CSV)</button> <button class="btn alt" style="margin-top:8px" onclick="repHtml()">⬇ Download report file</button></div></div>
-<div class="card"><div class="lh">${logo}<div><h2>${esc(f.name||"Your farm name")}</h2><small>${esc([f.addr,f.phone,f.email].filter(Boolean).join(" · ")||"Add address and contact details under Farm")}</small></div></div>
+return `<div class="noprint"><h1>Reports</h1><p class="sub">Choose a cow or the whole farm, then print or save as PDF</p><div class="card" style="margin-bottom:16px"><div class="row"><div><label>Report for</label><select onchange="rScope=this.value;render()">${sel("farm","Whole farm")}${S.cows.map(c=>sel(c.id,c.name)).join("")}</select></div><div><label>Period</label><select onchange="rMode=this.value;if(rDate.length<10)rDate+='-01';render()">${[["daily","Daily"],["monthly","Monthly"],["all","Up to date (all records)"]].map(x=>`<option value="${x[0]}" ${rMode===x[0]?"selected":""}>${x[1]}</option>`).join("")}</select></div>${rMode==="all"?"":`<div><label>${mo?"Month":"Date"}</label><input type="${mo?"month":"date"}" value="${mo?rDate.slice(0,7):rDate}" onchange="rDate=this.value||today();render()"></div>`}</div><button class="btn" onclick="window.print()">🖨️ Print / Save as PDF</button> <button class="btn alt" style="margin-top:8px" onclick="repCsv()">⬇ Download Excel (CSV)</button> <button class="btn alt" style="margin-top:8px" onclick="pdfReport()">⬇ Download PDF</button></div></div>
+<div class="card" id="sheet"><div class="lh">${logo}<div><h2>${esc(f.name||"Your farm name")}</h2><small>${esc([f.addr,f.phone,f.email].filter(Boolean).join(" · ")||"Add address and contact details under Farm")}</small></div></div>
 <h3 style="margin:0;color:var(--dg)">${title}</h3><p class="sub">Generated ${new Date().toLocaleString()}</p>
 <div class="grid"><div class="card stat"><b>${fmt(T)} L</b><span>Total milk</span></div><div class="card stat"><b>${n}</b><span>Days recorded</span></div><div class="card stat"><b>${n?fmt(T/n):"–"} L</b><span>Average per recorded day</span></div></div>
 ${cowT}<h3>${cow?"Milk by day":"Farm milk by day"}</h3>${dayT}
