@@ -54,7 +54,7 @@ nav.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}
 </div>
 <script src="config.js"></script>
 <script>
-spl(35);const APP_VERSION="1.4.0";const SESS=["Morning","Afternoon","Evening"];
+spl(35);const APP_VERSION="1.5.0";const SESS=["Morning","Afternoon","Evening"];
 const today=()=>new Date().toISOString().slice(0,10);
 let S={cows:[],milk:{},audit:[]},view="dash",msg=null,mDate=today(),mSess="Morning",online=navigator.onLine;
 let U=null,authMode="login";
@@ -201,7 +201,7 @@ function adminView(){document.getElementById("nav").innerHTML="";document.getEle
 function admOut(){try{if(TK)api("/auth/v1/logout?scope=local",{m:"POST"}).catch(()=>{})}catch(e){}admOn=false;msg=null;localStorage.removeItem("gpd_tk");TK=null;authMode="login";render()}
 function logoutAsk(){uiConfirm("Log out of Shamba Bora? You can log back in with your password.","Log out").then(ok=>{if(ok)logout()})}
 function menu(o){const n=document.getElementById("nav"),v=document.getElementById("ov");if(n)n.classList.toggle("open",!!o);if(v)v.classList.toggle("open",!!o)}
-function tbHtml(){const T={dash:"Home",milk:"Record milk",cows:"Cows",rec:"Records",reports:"Reports",settings:"Farm",admin:"Administrator"};return `<div class="tb"><button class="btn alt" style="padding:8px 14px;font-size:1.3rem;line-height:1" onclick="menu(1)" aria-label="Menu">☰</button><b style="color:var(--dg);font-size:1.15rem">${T[view]||"Shamba Bora"}</b></div>`}
+function tbHtml(){const T={dash:"Home",milk:"Record milk",cows:"Cows",rec:"Records",reports:"Reports",settings:"Farm",buyers:"Buyers",admin:"Administrator"};return `<div class="tb"><button class="btn alt" style="padding:8px 14px;font-size:1.3rem;line-height:1" onclick="menu(1)" aria-label="Menu">☰</button><b style="color:var(--dg);font-size:1.15rem">${T[view]||"Shamba Bora"}</b></div>`}
 function admLogin(){document.getElementById("nav").innerHTML="";document.getElementById("main").innerHTML=`<div style="max-width:380px;margin:6vh auto"><div style="text-align:center;margin-bottom:16px">${logoBig}<h1>Administrator login</h1><p class="sub">For the Shamba Bora administrator only</p></div><div id="am"></div><div class="card"><div style="margin-bottom:12px"><label>Email</label><input id="re" type="email" autocomplete="off"></div><div style="margin-bottom:12px"><label>Password</label><input id="rp" type="password" autocomplete="off"></div><button class="btn" style="width:100%" onclick="cloudAdmin()">Log in as administrator</button></div><p style="text-align:center"><a href="#" onclick="authMode='login';render();return false" style="color:var(--g);font-weight:600">Back to normal login</a></p></div>`}
 async function cloudAdmin(){const email=document.getElementById("re").value.trim().toLowerCase(),p=document.getElementById("rp").value;
 if(!email||!p)return aerr("Enter your email and password.");
@@ -358,6 +358,7 @@ for(const f of MODS[k].f){const v=d[f[0]],t=f[2];
 if(t==="number")o[f[0]]=(typeof v==="number"&&isFinite(v)&&v>=0&&v<1e9)?v:"";
 else if(t==="date")o[f[0]]=RD.test(v)?v:"";
 else if(t==="cow"||t==="cow0")o[f[0]]=(typeof v==="string"&&(v===""||RID.test(v)))?v:"";
+else if(t==="buyer")o[f[0]]=(typeof v==="string"&&RID.test(v))?v:"";
 else if(Array.isArray(t))o[f[0]]=t.includes(v)?v:(cleanStr(v,60)||t[0]);
 else o[f[0]]=cleanStr(v,300)}
 return o}
@@ -372,6 +373,44 @@ const failWait=()=>{try{const f=JSON.parse(localStorage.getItem("gpd_fail")||"{}
 const failAdd=()=>{let f={};try{f=JSON.parse(localStorage.getItem("gpd_fail")||"{}")}catch(e){}f.n=(f.n||0)+1;if(f.n>=5)f.until=Date.now()+Math.min(900000,30000*Math.pow(2,f.n-5));localStorage.setItem("gpd_fail",JSON.stringify(f))};
 const failClear=()=>localStorage.removeItem("gpd_fail");
 new MutationObserver(()=>{document.querySelectorAll("input:not([maxlength])").forEach(i=>{const t=i.type;if(t==="file"||t==="checkbox"||t==="radio")return;i.maxLength=t==="password"?128:t==="email"?120:t==="number"||t==="date"||t==="month"?32:200})}).observe(document.body,{childList:true,subtree:true});
+let bDate=today(),bMonth=today().slice(0,7),editB=null;
+const buyerName=id=>{const b=(S.rec.buyer||[]).find(x=>x.id===id);return b?b.name:"Unknown buyer"};
+const pickSum=d=>(S.rec.pickup||[]).filter(r=>r.date===d).reduce((a,r)=>a+(r.litres||0),0);
+const canDel=()=>!(U.sb&&U.role!=="owner");
+function buyersView(){const B=(S.rec.buyer||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)),P=(S.rec.pickup||[]).filter(r=>r.date===bDate),prod=sum(recs(r=>r.date===bDate)),taken=P.reduce((a,r)=>a+r.litres,0);
+const eb=editB&&B.find(x=>x.id===editB),MP=(S.rec.pickup||[]).filter(r=>(r.date||"").slice(0,7)===bMonth),tot={};MP.forEach(r=>tot[r.buyer]=(tot[r.buyer]||0)+r.litres);
+const opts=B.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join("");
+const rows=P.map(r=>`<div class="cow"><div class="n"><b>${esc(buyerName(r.buyer))}</b>${r.notes?`<br><small>${esc(r.notes)}</small>`:""}</div><input type="number" step="any" min="0" inputmode="decimal" id="pk_${r.id}" value="${r.litres}" style="width:90px;text-align:right"> <button class="btn alt" style="padding:8px 12px" onclick="updPick('${r.id}')">Update</button>${canDel()?` <button class="btn alt" style="padding:8px 12px" onclick="delPick('${r.id}')">Delete</button>`:""}</div>`).join("")||'<p class="note">No milk recorded for this day yet.</p>';
+const blist=B.map(b=>`<div class="cow"><div class="n"><b>${esc(b.name)}</b>${b.phone?` · ${esc(b.phone)}`:""}<br><small>${esc(b.notes||"")}${b.notes?" · ":""}${fmt(tot[b.id]||0)} L this month</small></div><button class="btn alt" style="padding:8px 12px" onclick="editBuyer('${b.id}')">Edit</button>${canDel()?` <button class="btn alt" style="padding:8px 12px" onclick="delBuyer('${b.id}')">Delete</button>`:""}</div>`).join("")||'<p class="note">No buyers yet. Add your first buyer below.</p>';
+return `<h1>Buyers</h1><p class="sub">Record which buyer took milk each day, and how many litres</p>
+<div class="card" style="margin-bottom:16px"><b>Record milk taken</b><div class="row" style="margin-top:10px"><div><label>Date</label><input type="date" value="${bDate}" onchange="bDate=this.value||today();render()"></div><div><label>Buyer</label><select id="pb"><option value="">${B.length?"Choose buyer":"Add a buyer first"}</option>${opts}</select></div><div><label>Litres taken</label><input id="pl" type="number" step="any" min="0" inputmode="decimal"></div><div><label>Notes (optional)</label><input id="pn"></div></div><button class="btn" style="width:100%" onclick="savePick()">Save</button></div>
+<div class="card" style="margin-bottom:16px"><b>${bDate===today()?"Today":bDate}</b><div class="grid" style="margin:10px 0"><div class="card stat"><b>${fmt(prod)} L</b><span>Milk produced</span></div><div class="card stat"><b>${fmt(taken)} L</b><span>Taken by buyers</span></div><div class="card stat"><b>${fmt(prod-taken)} L</b><span>Difference</span></div></div>${rows}<p class="note">Produced comes from your milk entries. The difference is an estimate, because milk can also be used on the farm or lost.</p></div>
+<div class="card" style="margin-bottom:16px"><b>Monthly summary</b><div class="row" style="margin-top:10px"><div><label>Month</label><input type="month" value="${bMonth}" onchange="bMonth=this.value||today().slice(0,7);render()"></div></div>${B.map(b=>`<div class="cow"><span class="n">${esc(b.name)}</span><b>${fmt(tot[b.id]||0)} L</b></div>`).join("")}<div class="cow"><span class="n"><b>Total</b></span><b>${fmt(MP.reduce((a,r)=>a+r.litres,0))} L</b></div><button class="btn alt" style="margin-top:10px" onclick="buyersPdf()">⬇ Download PDF</button> <button class="btn alt" style="margin-top:10px" onclick="buyersCsv()">⬇ Download Excel (CSV)</button></div>
+<div class="card"><b>${eb?"Edit buyer":"Add a buyer"}</b><div class="row" style="margin-top:10px"><div><label>Buyer name *</label><input id="by_n" value="${esc(eb?eb.name:"")}"></div><div><label>Phone</label><input id="by_p" value="${esc(eb?eb.phone:"")}"></div><div><label>Notes</label><input id="by_t" value="${esc(eb?eb.notes:"")}"></div></div><button class="btn" onclick="saveBuyer()">${eb?"Save changes":"Add buyer"}</button>${eb?` <button class="btn alt" onclick="editB=null;render()">Cancel</button>`:""}<div style="margin-top:12px">${blist}</div></div>`}
+function savePick(){const b=document.getElementById("pb").value,l=parseFloat(document.getElementById("pl").value),n=document.getElementById("pn").value.trim();
+if(!b)return uiAlert("Choose the buyer.");if(!(l>0&&l<=5000))return uiAlert("Enter the litres taken. It must be more than 0 and not more than 5000.");if(!/^\d{4}-\d{2}-\d{2}$/.test(bDate))return uiAlert("Choose a date.");
+(S.rec.pickup=S.rec.pickup||[]).push({id:uid(),at:new Date().toISOString(),date:bDate,buyer:b,litres:l,notes:n});save();msg={t:fmt(l)+" L recorded for "+buyerName(b)+"."};render()}
+function updPick(id){const r=(S.rec.pickup||[]).find(x=>x.id===id),l=parseFloat(document.getElementById("pk_"+id).value);if(!r)return;if(!(l>0&&l<=5000))return uiAlert("Litres must be more than 0 and not more than 5000.");r.litres=l;save();msg={t:"Updated."};render()}
+async function delPick(id){if(!(await uiConfirm("Delete this entry?","Delete",true)))return;S.rec.pickup=(S.rec.pickup||[]).filter(x=>x.id!==id);save();render()}
+function saveBuyer(){const g=i=>document.getElementById(i).value.trim(),nm=g("by_n");if(!nm)return uiAlert("Enter the buyer's name.");
+const B=S.rec.buyer=S.rec.buyer||[];if(B.some(x=>x.id!==editB&&x.name.toLowerCase()===nm.toLowerCase()))return uiAlert("A buyer with that name already exists.");
+if(editB){const x=B.find(y=>y.id===editB);if(x)Object.assign(x,{name:nm,phone:g("by_p"),notes:g("by_t")})}else B.push({id:uid(),at:new Date().toISOString(),name:nm,phone:g("by_p"),notes:g("by_t")});
+editB=null;save();msg={t:"Buyer saved."};render()}
+const editBuyer=id=>{editB=id;render()};
+async function delBuyer(id){const b=(S.rec.buyer||[]).find(x=>x.id===id);if(!b)return;const n=(S.rec.pickup||[]).filter(r=>r.buyer===id).length;
+if(!(await uiConfirm("Delete "+b.name+"?"+(n?" This also deletes their "+n+" milk records. It cannot be undone.":""),"Delete buyer",true)))return;
+S.rec.buyer=S.rec.buyer.filter(x=>x.id!==id);S.rec.pickup=(S.rec.pickup||[]).filter(r=>r.buyer!==id);save();msg={t:b.name+" was deleted."};render()}
+function buyersData(){const B=(S.rec.buyer||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)),MP=(S.rec.pickup||[]).filter(r=>(r.date||"").slice(0,7)===bMonth).sort((a,b)=>a.date.localeCompare(b.date)),tot={};MP.forEach(r=>tot[r.buyer]=(tot[r.buyer]||0)+r.litres);
+const per=B.map(b=>[b.name,fmt(tot[b.id]||0)]),all=fmt(MP.reduce((a,r)=>a+r.litres,0)),log=MP.map(r=>[r.date,buyerName(r.buyer),fmt(r.litres),r.notes||""]);
+const days=[...new Set(MP.map(r=>r.date))],cmp=days.map(d=>{const pr=sum(recs(x=>x.date===d)),tk=pickSum(d);return[d,fmt(pr),fmt(tk),fmt(pr-tk)]});return{per,all,log,cmp}}
+async function buyersPdf(){const d=buyersData(),f=S.farm||{};if(!d.log.length)return uiAlert("There is no milk taken by buyers in this month yet.");
+const B=[{h:"Milk taken by buyers - "+bMonth},{p:"Generated "+new Date().toLocaleString(),sz:8.5,gray:1},{h:"Total per buyer"},{table:{head:["Buyer","Litres taken"],rows:d.per,foot:[["Total",d.all]]}},{h:"Milk produced and taken, by day (estimate)"},{table:{head:["Date","Produced (L)","Taken (L)","Difference (L)"],rows:d.cmp}},{h:"Daily record"},{table:{head:["Date","Buyer","Litres","Notes"],rows:d.log}}];
+try{saveFile("shamba-bora-buyers-"+bMonth+".pdf",await pdfDoc({farm:f.name,addr:[f.addr,f.phone,f.email].filter(Boolean).join("  |  ")},B),"application/pdf")}catch(e){uiAlert("Could not create the PDF: "+e.message)}}
+function buyersCsv(){const d=buyersData();if(!d.log.length)return uiAlert("There is no milk taken by buyers in this month yet.");
+const rows=[[(S.farm&&S.farm.name)||"Shamba Bora"],["Milk taken by buyers - "+bMonth],[],["Buyer","Litres taken"],...d.per,["Total",d.all],[],["Date","Produced (L)","Taken (L)","Difference (L)"],...d.cmp,[],["Date","Buyer","Litres","Notes"],...d.log];
+saveFile("shamba-bora-buyers-"+bMonth+".csv",toCsv(rows),"text/csv")}
+function buyerTable(p){const P=(S.rec.pickup||[]).filter(r=>p(r.date||""));if(!P.length)return"";const t={};P.forEach(r=>t[r.buyer]=(t[r.buyer]||0)+r.litres);const ks=Object.keys(t).sort((a,b)=>buyerName(a).localeCompare(buyerName(b)));
+return `<h3>Milk taken by buyers</h3><div class="wrap"><table><thead><tr><th>Buyer</th><th>Litres taken</th></tr></thead><tbody>${ks.map(k=>`<tr><td>${esc(buyerName(k))}</td><td>${fmt(t[k])}</td></tr>`).join("")}</tbody><tfoot><tr><td>Total</td><td>${fmt(ks.reduce((a,k)=>a+t[k],0))}</td></tr></tfoot></table></div>`}
 async function doReg(){const g=i=>(document.getElementById(i)||{value:""}).value.trim(),p=document.getElementById("rp").value,un=g("ru").toLowerCase();
 if(!g("rf")||!g("rn")||!un||p.length<8)return aerr("Fill in every field. The password needs 8 or more characters.");
 if(g("re")&&!/^\S+@\S+\.\S+$/.test(g("re")))return aerr("That email address does not look right.");
@@ -392,13 +431,13 @@ const recs=(f)=>Object.values(S.milk).filter(f);
 const sum=a=>a.reduce((x,r)=>x+r.litres,0);
 const fmt=n=>(Math.round(n*10)/10).toFixed(1);
 const logo=`<img src="logo.png" alt="Shamba Bora" style="height:56px;width:auto;background:#fff;border-radius:10px">`,logoBig=`<img src="logo.png" alt="Shamba Bora" style="display:block;margin:0 auto 8px;width:170px;max-width:60%;background:#fff;border-radius:14px">`;
-function nav(){const t=[["dash","🏠","Home"],["milk","🥛","Milk"],["cows","🐄","Cows"],["rec","🩺","Records"],["reports","📄","Reports"],["settings","⚙️","Farm"],...(U&&U.admin?[["admin","🛡️","Admin"]]:[])];
+function nav(){const t=[["dash","🏠","Home"],["milk","🥛","Milk"],["buyers","🚚","Buyers"],["cows","🐄","Cows"],["rec","🩺","Records"],["reports","📄","Reports"],["settings","⚙️","Farm"],...(U&&U.admin?[["admin","🛡️","Admin"]]:[])];
 document.getElementById("nav").innerHTML=`<div class="logo"><img src="logo.png" alt="Shamba Bora" style="width:150px;max-width:100%;background:#fff;border-radius:12px"></div>`+t.map(x=>`<button class="${view===x[0]?"on":""}" onclick="go('${x[0]}')"><span>${x[1]}</span>${x[2]}</button>`).join("")+`<button onclick="menu(0);setTheme(themeNow()==='dark'?'light':'dark')"><span>🌓</span>${themeNow()==="dark"?"Light mode":"Dark mode"}</button><button style="margin-top:auto" onclick="menu(0);logoutAsk()"><span>🚪</span>Log out</button>`}
 function go(v){menu(0);view=v;msg=null;if(v==="cows")pid=null;render();if(v==="admin")admLoad()}
 function render(){if(recov)return recoverView();if(!U)return admOn?adminView():authView();nav();const m=document.getElementById("main");
 let h=tbHtml()+bannerHtml();
 if(msg)h+=`<div class="msg ${msg.e?"err":""}">${esc(msg.t)}</div>`;
-m.innerHTML=h+({dash,milk,cows,rec,reports,settings,admin}[view])();}
+m.innerHTML=h+({dash,milk,cows,rec,reports,settings,admin,buyers:buyersView}[view])();}
 function dash(){const d=today(),ses=s=>sum(recs(r=>r.date===d&&r.session===s));
 const tot=sum(recs(r=>r.date===d));
 let days=[];for(let i=6;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);days.push(x.toISOString().slice(0,10))}
@@ -408,7 +447,7 @@ const st=(n,l)=>`<div class="card stat"><b>${n}</b><span>${l}</span></div>`;
 const act=Object.values(S.milk).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,5).map(r=>`<div class="cow"><span class="n">${esc(cowName(r.cow))} · ${r.session}</span><b>${fmt(r.litres)} L</b></div>`).join("")||`<p class="note">No milk recorded yet. Start with “Record milk”.</p>`;
 return `<h1>Dashboard</h1><p class="sub">${d}</p>${bkNote()}
 <button class="btn" onclick="go('milk')" style="width:100%;margin-bottom:16px;font-size:1.1rem">🥛 Record milk</button>
-<div class="grid">${st(S.cows.length,"Total cows")}${st(producing().length,"Producing")}${st(fmt(tot)+" L","Milk today")}${st(fmt(ses("Morning"))+" L","Morning")}${st(fmt(ses("Afternoon"))+" L","Afternoon")}${st(fmt(ses("Evening"))+" L","Evening")}</div>
+<div class="grid">${st(S.cows.length,"Total cows")}${st(producing().length,"Producing")}${st(fmt(tot)+" L","Milk today")}${st(fmt(ses("Morning"))+" L","Morning")}${st(fmt(ses("Afternoon"))+" L","Afternoon")}${st(fmt(ses("Evening"))+" L","Evening")}${st(fmt(pickSum(d))+" L","Taken by buyers")}</div>
 ${remBox()}${U.sb&&!U.fin?"":fin()}<div class="card" style="margin-bottom:16px"><b>Daily milk, last 7 days (litres)</b><svg viewBox="0 0 370 155" width="100%">${ch}</svg></div>
 <div class="card"><b>Recent entries</b>${act}</div>`}
 function cowName(id){const c=S.cows.find(c=>c.id===id);return c?c.name+(c.tag?" ("+c.tag+")":""):"Unknown cow"}
@@ -417,6 +456,8 @@ health:{t:"Health",r:["cow","symptoms"],f:[["cow","Cow","cow"],["noticed","Date 
 vacc:{t:"Vaccines",r:["cow","name","date"],f:[["cow","Cow","cow"],["name","Vaccine or care","text"],["date","Date given","date"],["due","Next due","date"],["cost","Cost","number"],["notes","Notes","text"]]},
 breed:{t:"Breeding",r:["cow","date"],f:[["cow","Cow","cow"],["type","Event",["Heat seen","Insemination / mating","Pregnancy check","Calving"]],["date","Date","date"],["bull","Bull or semen","text"],["result","Pregnancy result",["","Pregnant","Not pregnant"]],["expected","Expected calving","date"],["check","Next check","date"],["calf","Calf name / tag and sex","text"],["notes","Complications and notes","text"]]},
 weight:{t:"Weight",r:["cow","date","kg"],f:[["cow","Cow","cow"],["date","Date weighed","date"],["kg","Weight (kg)","number"],["notes","Notes","text"]]},
+buyer:{t:"Buyers",hide:1,r:["name"],f:[["name","Buyer name","text"],["phone","Phone","text"],["notes","Notes","text"]]},
+pickup:{t:"Milk taken",hide:1,r:["buyer","litres"],f:[["date","Date","date"],["buyer","Buyer","buyer"],["litres","Litres taken","number"],["notes","Notes","text"]]},
 feed:{t:"Feeding",r:["date","type"],f:[["date","Date","date"],["type","Feed type",["","Napier grass","Hay","Lucerne","Wheat hay","Dairy meal","Wheat bran","Lucerne pellets"]],["qty","Quantity (kg)","number"],["cow","Cow or group","cow0"],["cost","Cost","number"],["notes","Notes","text"]]},
 exp:{t:"Expenses",r:["amount"],f:[["date","Date","date"],["cat","Category",["Animal purchase","Feed","Medication and vet","Labour","Transport","Equipment","Other"]],["amount","Amount","number"],["notes","Description","text"]]},
 sale:{t:"Sales",r:["litres","price"],f:[["date","Date","date"],["litres","Litres sold","number"],["price","Price per litre","number"],["buyer","Buyer","text"],["paid","Amount paid","number"],["notes","Notes","text"]]}};
@@ -430,7 +471,7 @@ function tot(){const a=S.rec[mod]||[];if(!a.length)return"";
 if(mod==="sale"){const t=a.reduce((x,r)=>x+r.litres*r.price,0),p=a.reduce((x,r)=>x+(r.paid||0),0);return `<p><b>Total sales ${fmt(t)} · Paid ${fmt(p)} · Outstanding ${fmt(t-p)}</b></p>`}
 const k=mod==="exp"?"amount":"cost",t=a.reduce((x,r)=>x+(r[k]||0),0);return t?`<p><b>Total cost ${fmt(t)}</b></p>`:""}
 function rec(){const M=MODS[mod],a=S.rec[mod]||[];
-const tabs=Object.keys(MODS).filter(k=>!(U.sb&&!U.fin&&(k==="exp"||k==="sale"))).map(k=>`<button class="btn ${k===mod?"":"alt"}" style="padding:9px 14px;margin:0 6px 8px 0" onclick="mod='${k}';render()">${MODS[k].t}</button>`).join("");
+const tabs=Object.keys(MODS).filter(k=>!MODS[k].hide&&!(U.sb&&!U.fin&&(k==="exp"||k==="sale"))).map(k=>`<button class="btn ${k===mod?"":"alt"}" style="padding:9px 14px;margin:0 6px 8px 0" onclick="mod='${k}';render()">${MODS[k].t}</button>`).join("");
 const fld=f=>{const[k,l,t]=f,id="f_"+k;return `<div><label>${l}</label>`+(Array.isArray(t)?`<select id="${id}">${t.map(o=>`<option value="${esc(o)}">${esc(o)||"Choose…"}</option>`).join("")}</select>`:t==="cow"||t==="cow0"?`<select id="${id}"><option value="">${t==="cow0"?"All cows":"Choose cow"}</option>${S.cows.map(c=>`<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>`:`<input id="${id}" type="${t}"${t==="number"?' step="any" min="0" inputmode="decimal"':""}${k==="date"?` value="${today()}"`:""}>`)+`</div>`};
 const items=a.slice().sort((x,y)=>y.at.localeCompare(x.at)).map(r=>`<div class="cow"><div class="n">${line(mod,r)}</div>${U.sb&&U.role!=="owner"?"":`<button class="btn alt" style="padding:8px 12px" onclick="delRec('${r.id}')">Delete</button>`}</div>`).join("")||`<p class="note">No records yet.</p>`;
 return `<h1>${M.t}</h1><p class="sub">Farm records</p>${tabs}<div class="card" style="margin-bottom:16px"><div class="row">${M.f.map(fld).join("")}</div><button class="btn" onclick="addRec()">Save record</button></div><div class="card">${tot()}<button class="btn alt" style="margin-bottom:10px" onclick="dlRec()">⬇ Download ${M.t} (Excel/CSV)</button> <button class="btn alt" style="margin-bottom:10px" onclick="pdfRec()">⬇ Download ${M.t} (PDF)</button>${items}</div>`}
@@ -455,8 +496,8 @@ const h=new Date().getHours();[[0,"Morning"],[12,"Afternoon"],[17,"Evening"]].fo
 function remBox(){const a=rems();return a.length?`<div class="card" style="margin-bottom:16px"><b>Reminders</b>${a.map(x=>`<div class="cow"><span class="n">${x.w?"⚠️ ":"🔔 "}${esc(x.t)}</span></div>`).join("")}</div>`:""}
 const auditBox=()=>S.audit.length?`<div class="card" style="margin-top:16px"><b>Recent corrections</b>${S.audit.slice(-8).reverse().map(a=>{const[c,d,n]=a.key.split("|");return `<div class="cow"><span class="n">${esc(cowName(c))} · ${d} ${n}</span><span>${fmt(a.from)} → <b>${fmt(a.to)} L</b></span></div>`}).join("")}</div>`:"";
 function extra(cow,p){if(cow){const h=Object.keys(MODS).map(m=>{const a=(S.rec[m]||[]).filter(x=>x.cow===cow.id);return a.length?`<h3>${MODS[m].t}</h3>`+a.map(x=>`<p style="margin:4px 0">${line(m,x)}</p>`).join(""):""}).join("");return h?`<h3 style="color:var(--dg)">Health, breeding and feeding history</h3>`+h:""}
-if(U.sb&&!U.fin)return"";const f=finData(p),row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
-return `<h3>Money summary (estimate)</h3><table><tbody>${row("Milk sales",fmt(f.s))}${row("Paid by buyers",fmt(f.pd))}${row("Outstanding",fmt(f.s-f.pd))}${row("Expenses (feed, health, other)",fmt(f.e))}${row("Net income (estimate)",fmt(f.s-f.e))}${row("Milk produced (L)",fmt(f.prod))}${row("Milk sold (L)",fmt(f.sold))}${row("Produced but not recorded as sold (L)",fmt(f.prod-f.sold))}</tbody></table>`}
+const bt=buyerTable(p);if(U.sb&&!U.fin)return bt;const f=finData(p),row=(a,b)=>`<tr><td>${a}</td><td>${b}</td></tr>`;
+return bt+`<h3>Money summary (estimate)</h3><table><tbody>${row("Milk sales",fmt(f.s))}${row("Paid by buyers",fmt(f.pd))}${row("Outstanding",fmt(f.s-f.pd))}${row("Expenses (feed, health, other)",fmt(f.e))}${row("Net income (estimate)",fmt(f.s-f.e))}${row("Milk produced (L)",fmt(f.prod))}${row("Milk sold (L)",fmt(f.sold))}${row("Produced but not recorded as sold (L)",fmt(f.prod-f.sold))}</tbody></table>`}
 function cows(){if(pid)return profile();
 const l=S.cows.filter(c=>(cf==="All"||c.status===cf)&&(c.name+" "+c.tag+" "+(c.breed||"")).toLowerCase().includes(cq.toLowerCase())).map(c=>{const r=recs(x=>x.cow===c.id),days=new Set(r.map(x=>x.date)).size;
 return `<div class="cow">${c.photo?`<img src="${c.photo}" width="40" height="40" style="border-radius:50%;object-fit:cover" alt="">`:'<span style="font-size:1.8rem">🐄</span>'}<div class="n"><a onclick="openCow('${c.id}')" style="cursor:pointer;font-weight:700;color:var(--dg)">${esc(c.name)}</a> <span class="tag">${esc(c.tag)}</span>${wd(c.id)}<br><small>${esc(c.breed||"Breed not set")} · avg ${days?fmt(sum(r)/days):"–"} L/day · ${esc(wtTxt(c.id))}</small></div>
