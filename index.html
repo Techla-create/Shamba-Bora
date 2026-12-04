@@ -62,7 +62,7 @@ nav.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}
 <script src="config.js"></script>
 <script>
 spl(35);const APP_VERSION="1.8.0";const SESS=["Morning","Afternoon","Evening"];
-const today=()=>new Date().toISOString().slice(0,10);
+const today=()=>{const x=new Date();return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0")};
 let S={cows:[],milk:{},audit:[]},view="dash",msg=null,mDate=today(),mSess="Morning",online=navigator.onLine;
 let U=null,authMode="login";
 const users=()=>{try{return JSON.parse(localStorage.getItem("gpd_users")||"[]")}catch(e){return[]}};
@@ -697,6 +697,12 @@ return `<div class="noprint"><h1>Reports</h1><p class="sub">Choose a cow or the 
 <div class="grid"><div class="card stat"><b>${fmt(T)} L</b><span>Total milk</span></div><div class="card stat"><b>${n}</b><span>Days recorded</span></div><div class="card stat"><b>${n?fmt(T/n):"–"} L</b><span>Average per recorded day</span></div></div>
 ${cowT}<h3>${cow?"Milk by day":"Farm milk by day"}</h3>${dayT}
 ${extra(cow,inD)}<p class="note">Based on entered records only. A dash (–) means nothing was recorded, not zero litres.</p></div>`}
+let lastDay=today();
+function dayCheck(){const n=today(),o=lastDay;if(n===o||!U||busy())return;lastDay=n;
+if(mDate===o)mDate=n;if(bDate===o)bDate=n;if(spDate===o)spDate=n;if(uDate===o)uDate=n;if(dDate===o)dDate=n;if(rDate===o)rDate=n;
+const om=o.slice(0,7),nm=n.slice(0,7);if(bMonth===om)bMonth=nm;if(spMonth===om)spMonth=nm;if(uMonth===om)uMonth=nm;
+render()}
+setInterval(dayCheck,30000);addEventListener("focus",dayCheck);document.addEventListener("visibilitychange",()=>{if(!document.hidden)dayCheck()});
 addEventListener("online",()=>{online=true;render();sync()});setTimeout(()=>{if(U&&U.sb)sync()},1500);setTimeout(autoUpdate,2500);addEventListener("offline",()=>{online=false;render()});
 {const c=localStorage.getItem("gpd_cur"),u=users().find(x=>x.id===c);spl(60);if(u&&!u.bio)loadUser(u)}
 spl(80);render();spl(92);
