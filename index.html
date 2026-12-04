@@ -45,6 +45,10 @@ nav.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}
 .tb{display:flex}main{padding:12px 14px 40px}.bar{display:block}}
 #splash{position:fixed;inset:0;background:#fff;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .35s}#splash img{width:200px;max-width:60%}#splash .pb{width:220px;max-width:70%;height:10px;background:#E8F5E9;border-radius:99px;overflow:hidden}#splash .pb i{display:block;height:100%;width:0;background:#228B22;border-radius:99px;transition:width .25s}#splash b{color:#14532D;font:600 .95rem system-ui,sans-serif}
 .dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px}.dbox{background:var(--card);color:var(--tx);border-radius:18px;padding:20px;max-width:340px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3)}.dbox p{margin:0 0 16px;text-align:center;line-height:1.45}.dbt{display:flex;gap:10px}.dbt .btn{flex:1}.dbt .btn.danger{background:#b91c1c}
+.hero{background:linear-gradient(135deg,#228B22,#14532D);color:#fff;border:0;margin-bottom:12px}.hero .hl{opacity:.9;font-size:.85rem;font-weight:600}.hero .hv{font-size:2.4rem;font-weight:800;line-height:1.1}.hero .hv small{font-size:1rem;font-weight:600}.hero .hd{font-size:.85rem;opacity:.95;margin:2px 0 12px}.hero .hs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.hero .hs div{background:rgba(255,255,255,.16);border-radius:12px;padding:8px;text-align:center}.hero .hs b{display:block;font-size:1.15rem}.hero .hs span{font-size:.75rem;opacity:.95}
+.qa{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;margin-bottom:16px}.qa .btn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px;font-size:.78rem}.qa span{font-size:1.4rem}
+.dh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}.dp{width:150px}
+.mt{font-size:.84rem}.mt th,.mt td{padding:7px 5px}.mt th.cn,.mt td.cn{text-align:left}.mt td.cn{font-weight:600}.mt td.dc{text-align:left;vertical-align:top;line-height:1.25;white-space:nowrap;background:var(--lg);color:var(--dg);border-right:1px solid var(--bd)}.mt td.dc b{font-size:1.05rem}.mt tr.tt td{font-weight:700;background:var(--lg);color:var(--dg)}.mt tr.dg td{border-top:2px solid var(--g)}.mt th.cur{background:var(--g);color:#fff}.mt td.wn{color:var(--warn)}.dim{color:#9aa99c;font-weight:400}.ml{display:inline}.ms{display:none}@media(max-width:480px){.ml{display:none}.ms{display:inline}.mt{font-size:.8rem}.mt th,.mt td{padding:6px 3px}}
 </style></head><body>
 <div id="splash"><img src="logo.png" alt=""><div class="pb"><i id="spb"></i></div><b id="spt">0%</b></div>
 <script>var spl=function(p){var b=document.getElementById("spb"),t=document.getElementById("spt");if(b)b.style.width=p+"%";if(t)t.textContent=p+"%"};spl(10);</script>
@@ -54,7 +58,7 @@ nav.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.3)}
 </div>
 <script src="config.js"></script>
 <script>
-spl(35);const APP_VERSION="1.7.1";const SESS=["Morning","Afternoon","Evening"];
+spl(35);const APP_VERSION="1.8.0";const SESS=["Morning","Afternoon","Evening"];
 const today=()=>new Date().toISOString().slice(0,10);
 let S={cows:[],milk:{},audit:[]},view="dash",msg=null,mDate=today(),mSess="Morning",online=navigator.onLine;
 let U=null,authMode="login";
@@ -521,17 +525,48 @@ const rows=metrics.map(({cow:c,days,totL,avgTxt,missingToday})=>`<div class="cow
 const mx=Math.max(1,...metrics.map(m=>m.avgNum));const bw=44,gap=12,w=Math.max(370,metrics.length*(bw+gap)+20);
 const bars=metrics.map(({cow:c,days,avgNum,avgTxt},i)=>{const hh=(avgNum/mx)*105;const xPos=10+i*(bw+gap);return `<rect x="${xPos}" y="${122-hh}" width="${bw}" height="${hh}" rx="6" fill="#228B22"/><text x="${xPos+bw/2}" y="138" text-anchor="middle">${esc(c.name.slice(0,7))}</text><text x="${xPos+bw/2}" y="${116-hh}" text-anchor="middle">${days?avgTxt:""}</text>`}).join("");
 return `<div class="card" style="margin-bottom:16px"><b>7-day average milk per cow (${minDate} to ${d})</b><div class="wrap" style="margin-top:8px"><svg viewBox="0 0 ${w} 148" width="100%">${bars}</svg></div><div style="margin-top:8px">${rows}</div></div>`}
-function dash(){const d=today(),ses=s=>sum(recs(r=>r.date===d&&r.session===s));
-const tot=sum(recs(r=>r.date===d));
-let days=[];for(let i=6;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);days.push(x.toISOString().slice(0,10))}
-const v=days.map(x=>sum(recs(r=>r.date===x))),mx=Math.max(1,...v);
-const ch=v.map((n,i)=>{const hh=n/mx*110;return `<rect x="${i*52+14}" y="${130-hh}" width="34" height="${hh}" rx="6" fill="#228B22"/><text x="${i*52+31}" y="146" text-anchor="middle">${days[i].slice(5)}</text><text x="${i*52+31}" y="${124-hh}" text-anchor="middle">${n?fmt(n):""}</text>`}).join("");
+let dDate=today();
+const ymd=x=>x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0");
+function lastDays(end,n){const o=[];for(let i=0;i<n;i++){const x=new Date(end+"T12:00:00");x.setDate(x.getDate()-i);o.push(ymd(x))}return o}
+const dParts=s=>{const x=new Date(s+"T12:00:00");return{d:String(x.getDate()).padStart(2,"0"),m:x.toLocaleString("en",{month:"short"}),w:x.toLocaleString("en",{weekday:"short"})}};
+const dLbl=s=>{const p=dParts(s);return p.d+" "+p.m};
+const dim='<span class="dim">–</span>',nz=v=>v>0.04?fmt(v):dim;
+function milkTable(days){const prod=producing().map(c=>c.id);let body="";
+days.forEach(d=>{const ids=new Set(prod);recs(r=>r.date===d).forEach(r=>ids.add(r.cow));
+const cows=[...ids].map(id=>({id,name:(S.cows.find(c=>c.id===id)||{name:"Unknown cow"}).name})).sort((a,b)=>a.name.localeCompare(b.name));
+const v=(id,s)=>{const r=S.milk[id+"|"+d+"|"+s];return r?r.litres:0};
+const T=[0,0,0],p=dParts(d),dc=`<td class="dc" rowspan="${cows.length+1}"><b>${p.d}</b><br>${p.m}<br><small>${d===today()?"Today":p.w}</small></td>`;
+cows.forEach((c,i)=>{const a=SESS.map(s=>v(c.id,s));a.forEach((x,k)=>T[k]+=x);
+body+=`<tr class="${i?"":"dg"}">${i?"":dc}<td class="cn">${esc(c.name)}</td>${a.map(x=>`<td>${nz(x)}</td>`).join("")}<td><b>${nz(a[0]+a[1]+a[2])}</b></td></tr>`});
+body+=`<tr class="tt${cows.length?"":" dg"}">${cows.length?"":dc}<td class="cn">Day total</td>${T.map(x=>`<td>${nz(x)}</td>`).join("")}<td>${nz(T[0]+T[1]+T[2])}</td></tr>`});
+return `<div class="wrap"><table class="mt"><thead><tr><th>Date</th><th class="cn">Cow</th><th><span class="ml">Morning</span><span class="ms">Morn</span></th><th><span class="ml">Afternoon</span><span class="ms">Aft</span></th><th><span class="ml">Evening</span><span class="ms">Eve</span></th><th>Total</th></tr></thead><tbody>${body}</tbody></table></div>`}
+function useWeek(days){const D=days.map(useDay),anyB=canMoney()&&D.some(x=>x.bought>0.04);
+const names=[...USE_CATS,...[...new Set(D.flatMap(x=>Object.keys(x.by)))].filter(k=>!USE_CATS.includes(k))];
+const row=(l,f,c)=>`<tr class="${c||""}"><td class="cn">${l}</td>${D.map(x=>`<td>${nz(f(x))}</td>`).join("")}</tr>`;
+const head=`<tr><th class="cn">Litres</th>${days.map(d=>{const p=dParts(d);return `<th class="${d===today()?"cur":""}">${p.d}<br><small>${p.m}</small></th>`}).join("")}</tr>`;
+const left=`<tr class="tt"><td class="cn">Not accounted for</td>${D.map(x=>`<td class="${Math.abs(x.left)>0.05?"wn":""}">${Math.abs(x.left)>0.04?fmt(x.left):dim}</td>`).join("")}</tr>`;
+const oth=(S.rec.use||[]).filter(r=>days.includes(r.date)&&r.category==="Others").sort((a,b)=>b.date.localeCompare(a.date));
+return `<div class="wrap"><table class="mt"><thead>${head}</thead><tbody>${row("Own milk",x=>x.own)}${anyB?row("Bought in",x=>x.bought):""}${row("Total available",x=>x.avail,"tt")}${row("Sold to buyers",x=>x.sold)}${names.map(c=>row(esc(c),x=>x.by[c]||0)).join("")}${left}</tbody></table></div>${canMoney()?"":'<p class="note">Bought-in milk is not included in these figures.</p>'}${oth.length?`<h3 style="margin:12px 0 4px">Others: explanations</h3>${oth.map(r=>`<p style="margin:4px 0">${esc(r.date)} · ${fmt(r.litres)} L · ${esc(r.notes||"(no explanation)")}</p>`).join("")}`:""}<p class="note">Not accounted for is milk that was spilled, lost or not recorded.</p>`}
+function dash(){const d=today(),ses=s=>sum(recs(r=>r.date===d&&r.session===s)),tot=sum(recs(r=>r.date===d));
+if(!/^\d{4}-\d{2}-\d{2}$/.test(dDate)||dDate>d)dDate=d;
+const days=lastDays(dDate,5),y=sum(recs(r=>r.date===lastDays(d,2)[1]));
+const dt=new Date(d+"T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+let wk=lastDays(d,7).reverse();
+const v=wk.map(x=>sum(recs(r=>r.date===x))),mx=Math.max(1,...v);
+const ch=v.map((n,i)=>{const hh=n/mx*110;return `<rect x="${i*52+14}" y="${130-hh}" width="34" height="${hh}" rx="6" fill="#228B22"/><text x="${i*52+31}" y="146" text-anchor="middle">${wk[i].slice(5)}</text><text x="${i*52+31}" y="${124-hh}" text-anchor="middle">${n?fmt(n):""}</text>`}).join("");
 const st=(n,l)=>`<div class="card stat"><b>${n}</b><span>${l}</span></div>`;
 const act=Object.values(S.milk).sort((a,b)=>b.at.localeCompare(a.at)).slice(0,5).map(r=>`<div class="cow"><span class="n">${esc(cowName(r.cow))} · ${r.session}</span><b>${fmt(r.litres)} L</b></div>`).join("")||`<p class="note">No milk recorded yet. Start with “Record milk”.</p>`;
-return `<h1>Dashboard</h1><p class="sub">${d}</p>${bkNote()}
-<button class="btn" onclick="go('milk')" style="width:100%;margin-bottom:16px;font-size:1.1rem">🥛 Record milk</button>
-<div class="grid">${st(S.cows.length,"Total cows")}${st(producing().length,"Producing")}${st(fmt(tot)+" L","Milk today")}${st(fmt(ses("Morning"))+" L","Morning")}${st(fmt(ses("Afternoon"))+" L","Afternoon")}${st(fmt(ses("Evening"))+" L","Evening")}${st(fmt(pickSum(d))+" L","Taken by buyers")}${st(fmt(useDay(d).used)+" L","Used on the farm")}</div>
-${remBox()}${U.sb&&!U.fin?"":fin()}<div class="card" style="margin-bottom:16px"><b>Daily milk, last 7 days (litres)</b><svg viewBox="0 0 370 155" width="100%">${ch}</svg></div>
+const cmp=y>0?`Yesterday: ${fmt(y)} L · ${tot>=y?"▲ up":"▼ down"} ${fmt(Math.abs(tot-y))} L so far`:"Nothing was recorded yesterday";
+const qa=[["buyers","🚚","Buyers"],...(canMoney()?[["bought","🛒","Bought milk"]]:[]),["use","📒","Milk use"],["cows","🐄","Cows"]].map(([k,i,l])=>`<button class="btn alt" onclick="go('${k}')"><span>${i}</span>${l}</button>`).join("");
+return `<h1>Dashboard</h1><p class="sub">${dt}${S.farm&&S.farm.name?" · "+esc(S.farm.name):""}</p>${bkNote()}
+<div class="card hero"><div class="hl">Milk today</div><div class="hv">${fmt(tot)} <small>litres</small></div><div class="hd">${cmp}</div><div class="hs">${SESS.map(s=>`<div><b>${fmt(ses(s))}</b><span>${s}</span></div>`).join("")}</div></div>
+<button class="btn" onclick="go('milk')" style="width:100%;margin-bottom:10px;font-size:1.1rem">🥛 Record milk</button>
+<div class="qa">${qa}</div>
+${remBox()||'<div class="msg">✅ No reminders right now. Everything is up to date.</div>'}
+<div class="card" style="margin-bottom:16px"><div class="dh"><div><b>🥛 Milk by cow</b><div class="note" style="margin:2px 0 0">${dLbl(days[4])} to ${dLbl(days[0])} · litres</div></div><div class="dp"><input type="date" max="${d}" value="${dDate}" onchange="dDate=this.value||today();render()">${dDate!==d?'<button class="btn alt" style="padding:8px 12px;margin-top:6px;width:100%" onclick="dDate=today();render()">Back to today</button>':""}</div></div>${milkTable(days)}</div>
+<div class="card" style="margin-bottom:16px"><div class="dh"><div><b>📒 How the milk was used</b><div class="note" style="margin:2px 0 0">${dLbl(days[4])} to ${dLbl(days[0])} · litres</div></div></div>${useWeek(days)}<button class="btn alt" style="width:100%;margin-top:10px" onclick="go('use')">📒 Record milk use</button></div>
+<div class="grid">${st(S.cows.length,"Total cows")}${st(producing().length,"Producing")}${st(fmt(pickSum(d))+" L","Taken by buyers today")}${st(fmt(useDay(d).used)+" L","Used on the farm today")}</div>
+${U.sb&&!U.fin?"":fin()}<div class="card" style="margin-bottom:16px"><b>Daily milk, last 7 days (litres)</b><svg viewBox="0 0 370 155" width="100%">${ch}</svg></div>
 ${cowMilkCard(d)}
 <div class="card"><b>Recent entries</b>${act}</div>`}
 function cowName(id){const c=S.cows.find(c=>c.id===id);return c?c.name+(c.tag?" ("+c.tag+")":""):"Unknown cow"}
